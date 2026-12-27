@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from services.llm.untrusted import with_data_rule
 from config import settings
 from services.prompt_store import get_override
 
@@ -70,7 +71,7 @@ async def build_candidate_profile(resume_text: str, user_profile: dict | None = 
 
     system = (await get_override("candidate_profile_system")) or _SYSTEM
     try:
-        response = await llm.ainvoke([SystemMessage(content=system), HumanMessage(content=content)])
+        response = await llm.ainvoke([SystemMessage(content=with_data_rule(system)), HumanMessage(content=content)])
         raw = response.content.strip()
         if raw.startswith("```"):
             raw = re.sub(r"^```(?:json)?\n?", "", raw)

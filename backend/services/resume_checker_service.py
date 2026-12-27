@@ -5,6 +5,7 @@ import json
 import logging
 import re
 
+from services.llm.untrusted import with_data_rule
 from anthropic import AsyncAnthropic
 
 from services.prompt_store import get_override
@@ -14,7 +15,7 @@ logger = logging.getLogger("cvtailora.cv_score")
 
 def _cache_system(text: str) -> list[dict]:
     """Wrap a system prompt in an Anthropic cache_control block for prompt caching."""
-    return [{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}]
+    return [{"type": "text", "text": with_data_rule(text), "cache_control": {"type": "ephemeral"}}]
 
 
 async def _resolved(key: str, default: str) -> str:

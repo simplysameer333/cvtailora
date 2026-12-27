@@ -22,6 +22,8 @@ eight category workers read it. See services/llm/gateway.complete.
 """
 from __future__ import annotations
 
+from services.llm.untrusted import as_data
+
 # One shared, stable system prompt for ALL category workers. Byte-identical
 # across the fan-out → part of the cached prefix. Contains no per-category text.
 CATEGORY_CHECKER_SYSTEM = (
@@ -129,9 +131,9 @@ def build_corpus(resume_text: str, job_description: str = "") -> str:
     """The shared, cache-friendly context block: identical across every
     sub-agent in a run, so it caches once and all sub-agents read it. Keep the
     ordering/labels stable — any byte change invalidates the shared cache."""
-    parts = ["=== CANDIDATE RESUME ===", (resume_text or "").strip()]
+    parts = ["=== CANDIDATE RESUME ===", as_data(resume_text)]
     if job_description and job_description.strip():
-        parts += ["\n=== TARGET JOB DESCRIPTION ===", job_description.strip()]
+        parts += ["\n=== TARGET JOB DESCRIPTION ===", as_data(job_description)]
     return "\n".join(parts)
 
 
@@ -273,13 +275,13 @@ def build_build_corpus(resume_text: str, profile_text: str = "",
                        job_description: str = "", key_skills: list[str] | None = None) -> str:
     """Shared cache-friendly corpus for CV Build section generators: resume +
     profile + JD + prioritised skills, identical across all section agents."""
-    parts = ["=== CANDIDATE RESUME ===", (resume_text or "").strip()]
+    parts = ["=== CANDIDATE RESUME ===", as_data(resume_text)]
     if profile_text and profile_text.strip():
-        parts += ["\n=== CANDIDATE PROFILE ===", profile_text.strip()]
+        parts += ["\n=== CANDIDATE PROFILE ===", as_data(profile_text)]
     if job_description and job_description.strip():
-        parts += ["\n=== TARGET JOB DESCRIPTION ===", job_description.strip()]
+        parts += ["\n=== TARGET JOB DESCRIPTION ===", as_data(job_description)]
     if key_skills:
-        parts += ["\n=== PRIORITISED SKILLS FROM THE JOB ===", ", ".join(key_skills)]
+        parts += ["\n=== PRIORITISED SKILLS FROM THE JOB ===", as_data(", ".join(key_skills))]
     return "\n".join(parts)
 
 

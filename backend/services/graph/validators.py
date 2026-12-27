@@ -116,14 +116,24 @@ def validate_refine_output(text: str, fallback: str) -> tuple[str, EvalResult]:
     return improved, EvalResult(name="refine", passed=True)
 
 
+# Used whenever the audit gave no usable verdict: "not checked" must never read as "passed".
+UNVERIFIED = {"faithful": False, "confidence": 0,
+              "issues": ["The automatic fact check could not be completed, so please check every fact yourself."]}
+
+
 def validate_verification(text: str) -> tuple[dict, EvalResult]:
     """Validate the Verification (faithfulness) agent reply. The EvalResult IS the
     guardrail signal: passed=faithful; a fabrication makes it a warning that
     surfaces on the run's evals list and in the UI."""
-    data = parse_json_lenient(text) or {}
-    faithful = bool(data.get("faithful", True))
-    issues = [str(i) for i in (data.get("issues") or []) if i][:8]
-    confidence = _clamp_score(data.get("confidence", 100))
+    data = parse_json_lenient(text)
+    if data is None or not isinstance(data.get("faithful"), bool):
+        return dict(UNVERIFIED), EvalResult(name="faithfulness", passed=False, score=0.0,
+                                            message=UNVERIFIED["issues"][0], severity="warning")
+    raw_issues = data.get("issues")
+    issues = [str(i) for i in raw_issues if i][:8] if isinstance(raw_issues, list) else []
+    # A verdict of "faithful" that still lists fabrications contradicts itself.
+    faithful = data["faithful"] and not issues
+    confidence = _clamp_score(data.get("confidence"))
     result = {"faithful": faithful, "confidence": confidence, "issues": issues}
     msg = "" if faithful else "; ".join(issues) or "possible fabrication vs source"
     return result, EvalResult(name="faithfulness", passed=faithful, score=float(confidence),

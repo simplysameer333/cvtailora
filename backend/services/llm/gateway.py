@@ -30,6 +30,8 @@ import httpx
 
 from config import settings
 
+from .untrusted import with_data_rule
+
 logger = logging.getLogger("cvtailora.llm")
 
 # USD per 1,000,000 tokens, matched by substring against the configured model
@@ -163,7 +165,7 @@ class LLMGateway:
 
         # System is cached. The shared corpus rides as a cached user block; the
         # per-agent task rides as a plain user block after the last breakpoint.
-        system_content = [_cache_block(system)]
+        system_content = [_cache_block(with_data_rule(system))]
         user_parts: list[dict] = []
         if cached_context:
             user_parts.append(_cache_block(cached_context))

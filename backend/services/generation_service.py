@@ -41,6 +41,7 @@ from services.pipeline import telemetry
 from services.graph.cv_build_graph import run_cv_build_graph
 from services import generation_jobs as gen_jobs
 from services.usage_service import increment_usage
+from services.graph.validators import UNVERIFIED
 from services.agent_memory import record_generation_outcome
 from services.pipeline.agents.job_analyzer import JobAnalyzerAgent
 from services.resume_checker_service import validate_resume_layout
@@ -495,7 +496,7 @@ async def _generation_body(db, session_id: str, extra_instr: str, user: dict | N
         best_score = int(cp2.get("best_min_score", 0) or 0)
         cv_categories, weak = [], []
         cycles_done = int(cp2.get("cycle", 0) or 0)
-        faith = {}
+        faith = UNVERIFIED
         usage = {"llm_calls": 0, "input_tokens": 0, "output_tokens": 0,
                  "cache_read_tokens": 0, "est_cost_usd": 0.0}
 

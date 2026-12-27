@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 
+from services.llm.untrusted import with_data_rule
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -117,7 +118,7 @@ class GapFillerAgent:
 
             response = await llm.ainvoke([
                 # Static across all users/sessions — cache the prefix.
-                SystemMessage(content=[{"type": "text", "text": system_text,
+                SystemMessage(content=[{"type": "text", "text": with_data_rule(system_text),
                                         "cache_control": {"type": "ephemeral"}}]),
                 HumanMessage(content=content),
             ])

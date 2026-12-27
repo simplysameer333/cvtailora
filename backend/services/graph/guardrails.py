@@ -11,6 +11,7 @@ from typing import Optional
 from .agents import make_verifier
 from .runner import NodeSpec, run_graph
 from .state import GraphEdge, GraphRun
+from .validators import UNVERIFIED
 
 VERIFY_ID = "verify:faithfulness"
 
@@ -48,4 +49,4 @@ async def run_verification(run: GraphRun, original_text: str, produced_text: str
     if out and out.evals:
         run.evals.extend(out.evals)   # the faithfulness guardrail surfaces on the run
     run.recompute_totals()
-    return out.content if out else {"faithful": True, "confidence": 100, "issues": []}
+    return out.content if out and out.content else dict(UNVERIFIED)

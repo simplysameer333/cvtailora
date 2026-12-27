@@ -10,6 +10,7 @@ tailored to the candidate's target profession. Pass an empty dict or
 the GENERIC_CONFIG to use baseline prompts with no profession context.
 """
 from __future__ import annotations
+from services.llm.untrusted import with_data_rule
 from langchain_core.messages import SystemMessage, HumanMessage
 from ..toon import encode as toon_encode, TOON_LEGEND
 
@@ -25,7 +26,7 @@ def _cached_system(text: str) -> SystemMessage:
     Only used on Anthropic calls (generator, job analyzer, Anthropic evaluator) —
     OpenAI/Google providers ignore this block shape via their own message builders.
     """
-    return SystemMessage(content=[{"type": "text", "text": text, "cache_control": {"type": "ephemeral"}}])
+    return SystemMessage(content=[{"type": "text", "text": with_data_rule(text), "cache_control": {"type": "ephemeral"}}])
 
 
 def _cached_human(stable: str, volatile: str) -> HumanMessage:
@@ -505,7 +506,7 @@ async def trim_messages(resume_json: dict, template_pages: int, overflow_note: s
         f"## CURRENT RESUME JSON\n{toon_encode(resume_json)}\n\n"
         f"Trim it to fit {template_pages} page(s) following the rules. Return only the JSON."
     )
-    return [SystemMessage(content=_TRIM_SYSTEM), HumanMessage(content=human)]
+    return [SystemMessage(content=with_data_rule(_TRIM_SYSTEM)), HumanMessage(content=human)]
 
 
 # ── Job Analyzer ──────────────────────────────────────────────────────────────

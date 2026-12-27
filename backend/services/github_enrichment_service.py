@@ -17,6 +17,7 @@ import json
 import logging
 import re
 from typing import Any
+from services.llm.untrusted import with_data_rule
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -137,7 +138,7 @@ async def enrich_github_projects(github_username: str, job_description: str) -> 
     )
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=_RANK_SYSTEM), HumanMessage(content=content)])
+        response = await llm.ainvoke([SystemMessage(content=with_data_rule(_RANK_SYSTEM)), HumanMessage(content=content)])
         raw = response.content.strip()
         if raw.startswith("```"):
             raw = re.sub(r"^```(?:json)?\n?", "", raw)

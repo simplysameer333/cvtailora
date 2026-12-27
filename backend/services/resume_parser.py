@@ -4,6 +4,8 @@ from typing import Optional
 import pdfplumber
 from docx import Document
 
+from services.llm.untrusted import strip_hidden
+
 
 def parse_resume(file_bytes: bytes, filename: str) -> dict:
     ext = filename.rsplit(".", 1)[-1].lower()
@@ -13,7 +15,7 @@ def parse_resume(file_bytes: bytes, filename: str) -> dict:
         text = _extract_docx_text(file_bytes)
     else:
         raise ValueError(f"Unsupported file type: {ext}")
-    return {"raw_text": text, "filename": filename}
+    return {"raw_text": strip_hidden(text), "filename": filename}
 
 
 def _extract_pdf_text(file_bytes: bytes) -> str:

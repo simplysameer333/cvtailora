@@ -18,6 +18,7 @@ import json
 import logging
 import re
 
+from services.llm.untrusted import DATA_RULE
 from anthropic import AsyncAnthropic
 
 from config import settings
@@ -81,6 +82,7 @@ async def _extract(prompt: str, resume_text: str, text_cap: int,
     msg = await client.messages.create(
         model=settings.anthropic_evaluator_model,
         max_tokens=max_tokens,
+        system=DATA_RULE.strip(),
         messages=[{"role": "user", "content": f"{prompt}\n\nResume:\n{resume_text[:text_cap]}"}],
     )
     telemetry.record_anthropic(settings.anthropic_evaluator_model, agent, msg)

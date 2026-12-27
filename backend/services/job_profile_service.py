@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from services.llm.untrusted import with_data_rule
 from config import settings
 from services.prompt_store import get_override
 
@@ -66,7 +67,7 @@ async def build_job_profile(job_description: str, target_role: str = "") -> dict
     content = f"## JOB DESCRIPTION\n{job_description[:3500]}{hint}\n\nDistil the role profile. Return only JSON."
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=system), HumanMessage(content=content)])
+        response = await llm.ainvoke([SystemMessage(content=with_data_rule(system)), HumanMessage(content=content)])
         raw = response.content.strip()
         if raw.startswith("```"):
             raw = re.sub(r"^```(?:json)?\n?", "", raw)

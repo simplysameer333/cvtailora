@@ -8,6 +8,8 @@ Its EvalResult is the guardrail signal surfaced on the run + in the UI.
 """
 from __future__ import annotations
 
+from services.llm.untrusted import as_data
+
 from ..prompts import verification_system, verification_task
 from ..runner import NodeOutput, NodeRun
 from ..state import NodeCost
@@ -27,10 +29,10 @@ def make_verifier(*, original_text: str, produced_text: str, llm=None,
         if client is None:
             from services.llm import gateway as _gw  # _gw IS the gateway singleton
             client = _gw
-        task = f"{await verification_task()}\n\n=== PRODUCED RESUME ===\n{produced_text}"
+        task = f"{await verification_task()}\n\n=== PRODUCED RESUME ===\n{as_data(produced_text)}"
         res = await client.complete(
             system=await verification_system(),
-            cached_context=f"=== ORIGINAL CANDIDATE MATERIAL ===\n{original_text}",
+            cached_context=f"=== ORIGINAL CANDIDATE MATERIAL ===\n{as_data(original_text)}",
             task=task, max_tokens=max_tokens, model=model, force_json=True,
         )
         result, ev = validate_verification(res.text)

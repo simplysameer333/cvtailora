@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from services.llm.untrusted import with_data_rule
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -64,7 +65,7 @@ async def analyze_skill_gaps(resume_text: str, job_description: str) -> dict:
         "Identify matched skills and gaps. Return only JSON."
     )
 
-    response = await llm.ainvoke([SystemMessage(content=_SYSTEM), HumanMessage(content=content)])
+    response = await llm.ainvoke([SystemMessage(content=with_data_rule(_SYSTEM)), HumanMessage(content=content)])
     raw = response.content.strip()
     if raw.startswith("```"):
         raw = re.sub(r"^```(?:json)?\n?", "", raw)
