@@ -6,12 +6,12 @@ from config import settings
 
 # The API serves data, never pages: nothing may run or load from it. The site
 # itself frames shared PDFs, so it is the one allowed parent.
+FRAME_ANCESTORS = f"frame-ancestors {' '.join(settings.allowed_origins.split(','))}"
 _HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
-    "Content-Security-Policy":
-        f"default-src 'none'; frame-ancestors {' '.join(settings.allowed_origins.split(','))}",
+    "Content-Security-Policy": f"default-src 'none'; {FRAME_ANCESTORS}",
 }
 
 

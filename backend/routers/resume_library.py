@@ -31,8 +31,8 @@ from database import get_db, random_id
 from dependencies.auth import get_current_user, require_feature
 from dependencies.limits import ai_guard, upload_guard
 from dependencies.security_headers import content_disposition
-from models.text_limits import JobText
-from services.resume_parser import parse_resume
+from models.text_limits import JobText, ShortText
+from services.safe_parse import parse_resume_safely
 from services.storage import file_ext, get_storage
 from services.file_generator import generate_docx
 from services.audit import log_audit
@@ -95,7 +95,7 @@ async def upload_resume(
     _check_limit(user.get("tier", "free"), count)
 
     try:
-        parsed = parse_resume(file_bytes, file.filename)
+        parsed = await parse_resume_safely(file_bytes, file.filename)
     except Exception as exc:
         logger.warning("[resume_library] Could not parse file: %s", exc)
         raise HTTPException(422, "Could not parse the file. Please check it and try again.")
@@ -192,7 +192,7 @@ async def _resume_text_with_selfheal(db, doc: dict) -> str:
         try:
             storage = get_storage()
             file_bytes = await storage.load(doc["file_key"])
-            parsed = parse_resume(file_bytes, doc.get("file_name", "resume"))
+            parsed = await parse_resume_safely(file_bytes, doc.get("file_name", "resume"))
             resume_text = parsed.get("raw_text", "")
             if resume_text:
                 await db.saved_resumes.update_one(
@@ -314,7 +314,7 @@ async def create_session_from_library(
 # ── Rename ────────────────────────────────────────────────────────────────────
 
 class RenameBody(BaseModel):
-    name: str
+    name: ShortText
 
 
 @router.patch("/account/resumes/{resume_id}")

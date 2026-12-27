@@ -167,7 +167,7 @@ async def _original_cv_score(db, resume_text: str, conservative: bool = True) ->
     """
     if not resume_text.strip():
         return 0
-    text_hash = hashlib.sha256(resume_text[:8000].encode()).hexdigest()
+    text_hash = hashlib.sha256(resume_text.encode()).hexdigest()
     if conservative:
         try:
             doc = await db.cv_check_results.find_one({"text_hash": text_hash}, sort=[("created_at", -1)])

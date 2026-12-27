@@ -12,13 +12,13 @@ live in services/application_service.py.
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from database import get_db
 from dependencies.auth import get_current_user
+from models.text_limits import JsonObject, ShortText
 from services.audit import log_audit
 from services.application_service import (
     STATUSES, is_valid_status, auto_advance, funnel_counts,
@@ -26,14 +26,16 @@ from services.application_service import (
 
 router = APIRouter()
 
+_MAX_TRACKED_JOBS = 1000   # far beyond a real job hunt
+
 
 class StatusBody(BaseModel):
     status: str
 
 
 class MarkAppliedBody(BaseModel):
-    job_id: str
-    job_data: dict[str, Any] | None = None
+    job_id: ShortText
+    job_data: JsonObject | None = None
     tailored: bool = False
 
 
@@ -91,6 +93,9 @@ async def mark_applied(
             patch.pop("applied_at", None)
         await db.saved_jobs.update_one({"_id": existing["_id"]}, {"$set": patch})
     else:
+        # Auto-capture has no plan limit, so bound what one account can store.
+        if await db.saved_jobs.count_documents({"user_id": user["_id"]}) >= _MAX_TRACKED_JOBS:
+            raise HTTPException(403, "Your tracker is full. Please remove some old jobs first.")
         now = datetime.utcnow()
         await db.saved_jobs.insert_one({
             "user_id": user["_id"],

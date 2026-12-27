@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import hashlib
 from datetime import datetime, timedelta
-from typing import Any
 
 import httpx
 from bson import ObjectId
@@ -31,6 +30,8 @@ from pydantic import BaseModel
 from config import settings
 from database import get_db
 from dependencies.auth import get_current_user, require_tier, require_feature
+from dependencies.limits import job_api_guard
+from models.text_limits import JsonObject, ShortText
 from services.job_match_service import annotate_jobs, get_match_synonyms
 from services.quota_service import get_quota, increment, quota_warning
 
@@ -103,9 +104,9 @@ async def _load_profile(user: dict) -> dict | None:
 
 @router.get("/jobs/search")
 async def search_jobs(
-    query: str,
-    location: str = "",
-    page: int = 1,
+    query: ShortText,
+    location: ShortText = "",
+    page: int = Query(default=1, ge=1, le=20),
     page_size: int = Query(default=10, ge=1, le=50),
     user: dict = Depends(get_current_user),
 ):
@@ -141,6 +142,7 @@ async def search_jobs(
         annotate_jobs(await _load_profile(user), cached["jobs"], await get_match_synonyms())
         return cached
 
+    await job_api_guard(db=get_db(), user=user)
     # Call JSearch
     params = _search_params(q, page, page_size)
     try:
@@ -199,6 +201,7 @@ async def get_job_details(
     if cached:
         return cached
 
+    await job_api_guard(db=get_db(), user=_user)
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
             res = await client.get(
@@ -235,8 +238,8 @@ async def get_quota_status(_user: dict = Depends(get_current_user)):
 # ── Save / unsave ─────────────────────────────────────────────────────────────
 
 class SaveJobBody(BaseModel):
-    job_id: str
-    job_data: dict[str, Any]
+    job_id: ShortText
+    job_data: JsonObject
 
 
 @router.post("/jobs/save", status_code=201)
@@ -295,7 +298,7 @@ async def unsave_job(job_id: str, user: dict = Depends(get_current_user)):
 # ── Seen jobs (deduplication) ──────────────────────────────────────────────────
 
 class MarkSeenBody(BaseModel):
-    job_id: str
+    job_id: ShortText
 
 
 @router.post("/jobs/mark-seen", status_code=204)

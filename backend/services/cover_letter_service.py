@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from services.contact_guard import remove_foreign_links
 from services.llm.untrusted import with_data_rule
 from config import settings
 from services.prompt_store import get_override
@@ -128,7 +129,7 @@ async def generate_cover_letter(
         raw = re.sub(r"^```(?:json)?\n?", "", raw)
         raw = re.sub(r"\n?```$", "", raw)
 
-    data = json.loads(raw)
+    data = remove_foreign_links(json.loads(raw), f"{resume_text}\n{json.dumps(user_profile, default=str)}")
 
     # Build full plain text version
     paragraphs = [

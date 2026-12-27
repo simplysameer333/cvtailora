@@ -50,6 +50,10 @@ DEFAULTS: dict = {
         "signups_per_ip_hourly": 10,
         "login_failures_per_15min": 10,
         "emails_per_user_daily": 10,
+        "ai_runs_per_user_10min": 5,     # full CV builds / scores / auto-fixes
+        "ai_free_total_daily": 1000,     # all Free accounts together: a backstop against mass sign-ups
+        "job_api_per_user_daily": 25,    # paid RapidAPI calls; repeat searches are cached and free
+        "exports_per_ip_hourly": 40,
     },
     # Global accent-colour palette offered as template colour variants when a
     # cv_templates doc has no per-template `accent_variants` list. DATA — the

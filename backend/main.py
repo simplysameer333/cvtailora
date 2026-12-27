@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from contextlib import asynccontextmanager
 
+from bson.errors import InvalidId
 from config import check_production_safety, is_deployed, settings
 from dependencies.body_limit import BodyLimitMiddleware
 from dependencies.security_headers import add_security_headers
@@ -116,6 +117,12 @@ async def http_error_handler(request: Request, exc: StarletteHTTPException):
     )
 
 
+@app.exception_handler(InvalidId)
+async def invalid_id_handler(request: Request, exc: InvalidId):
+    """A malformed id in a URL is a missing resource, not a server fault."""
+    return JSONResponse(status_code=404, content={"detail": "Not found."})
+
+
 @app.exception_handler(Exception)
 async def unhandled_error_handler(request: Request, exc: Exception):
     """Catch-all for unexpected server errors — log, email alert, return generic 500."""
@@ -129,7 +136,9 @@ async def unhandled_error_handler(request: Request, exc: Exception):
     # Fire-and-forget alert email — never blocks the error response
     import asyncio
     from services.email_service import send_error_alert
-    asyncio.create_task(send_error_alert(request.method, request.url.path, exc, tb))
+    # The route pattern, not the URL: ids in the path would defeat the alert cooldown.
+    route = getattr(request.scope.get("route"), "path", request.url.path)
+    asyncio.create_task(send_error_alert(request.method, route, exc, tb))
 
     return JSONResponse(
         status_code=500,

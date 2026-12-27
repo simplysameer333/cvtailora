@@ -26,6 +26,8 @@ from services.llm.gateway import active_model
 
 from . import store, tier_rules
 from .agents import make_section_generator
+from services.contact_guard import keep_candidate_contacts
+
 from .guardrails import run_verification
 from .loop import LoopController
 from .review import run_review
@@ -297,6 +299,7 @@ async def run_cv_build_graph(
                                loop_count=iteration - 1, label=f"×{iteration - 1} refine"))
 
     # ── GUARDRAIL: faithfulness verification of the built resume vs the source ─
+    best_resume = keep_candidate_contacts(best_resume, f"{resume_text}\n{profile_text}")
     faithfulness = await run_verification(run, resume_text,
                                           _resume_text_for_scoring(best_resume),
                                           upstream="aggregate", llm=llm)

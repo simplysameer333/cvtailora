@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
 
-from models.text_limits import NoteText
+from models.text_limits import NoteText, ShortText
 
 
 class ContactInfo(BaseModel):
@@ -36,21 +36,21 @@ class GeneratedResume(BaseModel):
 
 
 class WorkStyle(BaseModel):
-    work_pace: str = ""           # "Structured / deadline-driven" | "Flexible / exploratory"
-    problem_solving: str = ""     # "Analytical / data-first" | "Creative / intuition-first"
-    communication: str = ""       # "Direct / async" | "Collaborative / sync"
-    environment: str = ""         # "Remote" | "Hybrid" | "Office"
+    work_pace: ShortText = ""           # "Structured / deadline-driven" | "Flexible / exploratory"
+    problem_solving: ShortText = ""     # "Analytical / data-first" | "Creative / intuition-first"
+    communication: ShortText = ""       # "Direct / async" | "Collaborative / sync"
+    environment: ShortText = ""         # "Remote" | "Hybrid" | "Office"
 
 
 class UserProfile(BaseModel):
-    full_name: str
-    email: str
-    phone: str = ""
-    linkedin: str = ""
-    github_username: str = ""
-    location: str = ""
+    full_name: ShortText
+    email: ShortText
+    phone: ShortText = ""
+    linkedin: ShortText = ""
+    github_username: ShortText = ""
+    location: ShortText = ""
     target_role: NoteText = ""
-    preferred_tone: str = "Professional"
+    preferred_tone: ShortText = "Professional"
     key_skills: List[NoteText] = Field(default=[], max_length=100)
     additional_notes: NoteText = ""
     work_style: WorkStyle = WorkStyle()

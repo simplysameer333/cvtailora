@@ -11,14 +11,15 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Optional
+from typing import Annotated, Optional
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from database import get_db
 from dependencies.auth import get_current_user, require_feature, require_superadmin
+from models.text_limits import ShortText
 from services.audit import log_audit
 
 logger = logging.getLogger("cvtailora")
@@ -35,18 +36,21 @@ def _serialize(doc: dict) -> dict:
 
 # ── Request bodies ─────────────────────────────────────────────────────────────
 
+Tags = Annotated[list[ShortText], Field(max_length=20)]
+
+
 class CreateAlertBody(BaseModel):
-    name: str
-    query_tags: list[str] = []
-    location_tags: list[str] = []
-    company: Optional[str] = None
+    name: ShortText
+    query_tags: Tags = []
+    location_tags: Tags = []
+    company: Optional[ShortText] = None
 
 
 class UpdateAlertBody(BaseModel):
-    name: Optional[str] = None
-    query_tags: Optional[list[str]] = None
-    location_tags: Optional[list[str]] = None
-    company: Optional[str] = None
+    name: Optional[ShortText] = None
+    query_tags: Optional[Tags] = None
+    location_tags: Optional[Tags] = None
+    company: Optional[ShortText] = None
 
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────

@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 
 from database import get_db
 from dependencies.auth import get_optional_user, require_superadmin
-from dependencies.limits import ai_guard
+from dependencies.limits import ai_guard, ai_run_guard
 from models.text_limits import JobText, NoteText, ResumeText
 from services.graph import store
 from services.graph.cv_build_graph import run_cv_build_graph
@@ -71,7 +71,7 @@ def _launch(coro, user: Optional[dict]) -> None:
     asyncio.create_task(_wrap())
 
 
-@router.post("/cv-score", dependencies=[Depends(ai_guard)])
+@router.post("/cv-score", dependencies=[Depends(ai_guard), Depends(ai_run_guard)])
 async def start_cv_score(body: CvScoreBody, user: Optional[dict] = Depends(get_optional_user)):
     if not body.resume_text.strip():
         raise HTTPException(status_code=400, detail="resume_text is required")
@@ -84,7 +84,7 @@ async def start_cv_score(body: CvScoreBody, user: Optional[dict] = Depends(get_o
     return {"run_id": run_id, "status": "pending"}
 
 
-@router.post("/cv-build", dependencies=[Depends(ai_guard)])
+@router.post("/cv-build", dependencies=[Depends(ai_guard), Depends(ai_run_guard)])
 async def start_cv_build(body: CvBuildBody, user: Optional[dict] = Depends(get_optional_user)):
     if not body.resume_text.strip():
         raise HTTPException(status_code=400, detail="resume_text is required")

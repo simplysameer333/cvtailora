@@ -17,7 +17,10 @@ from pydantic import BaseModel
 import httpx
 
 from config import settings
+from database import get_db
 from dependencies.auth import get_current_user
+from dependencies.limits import job_api_guard
+from models.text_limits import ShortText
 from services.linkedin_service import fetch_profile, is_valid_linkedin_url
 from services.email_service import send_error_alert
 
@@ -31,7 +34,7 @@ _TRY_AGAIN = "LinkedIn import is busy right now — please wait a moment and try
 
 
 class LinkedInParseBody(BaseModel):
-    url: str
+    url: ShortText
 
 
 async def _alert(exc: Exception) -> None:
@@ -43,8 +46,8 @@ async def _alert(exc: Exception) -> None:
 
 
 # Signed-in only: each call spends paid RapidAPI quota (and can email support).
-@router.post("/linkedin/parse", dependencies=[Depends(get_current_user)])
-async def parse_linkedin_profile(body: LinkedInParseBody):
+@router.post("/linkedin/parse")
+async def parse_linkedin_profile(body: LinkedInParseBody, user: dict = Depends(get_current_user)):
     """Validate a LinkedIn URL and return the normalised profile data.
 
     Returns: full_name, headline, location, email, summary, skills[], raw_text
@@ -59,6 +62,7 @@ async def parse_linkedin_profile(body: LinkedInParseBody):
     if not settings.rapidapi_key:
         raise HTTPException(503, _SERVICE_UNAVAILABLE)
 
+    await job_api_guard(get_db(), user)
     try:
         profile = await fetch_profile(url, settings.rapidapi_key)
 

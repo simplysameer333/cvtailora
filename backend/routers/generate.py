@@ -10,6 +10,7 @@ state persistence lives in services/generation_jobs.py. This module only:
 """
 import asyncio
 import hashlib
+import json
 import logging
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,8 +20,9 @@ from typing import Optional
 from config import settings
 from database import get_db
 from dependencies.auth import get_optional_user, require_session_access
-from dependencies.limits import ai_guard
-from models.text_limits import MAX_NOTE_CHARS, NoteText
+from dependencies.limits import ai_guard, ai_run_guard
+from models.text_limits import MAX_NOTE_CHARS, JsonObject, NoteText
+from services.contact_guard import keep_candidate_contacts
 from services.audit import log_audit
 from services.pipeline import generator, telemetry
 from services import generation_jobs as gen_jobs
@@ -42,7 +44,7 @@ class GenerateBody(BaseModel):
     additional_instructions: Optional[NoteText] = None
 
 
-@router.post("/generate", dependencies=[Depends(require_session_access), Depends(ai_guard)])
+@router.post("/generate", dependencies=[Depends(require_session_access), Depends(ai_guard), Depends(ai_run_guard)])
 async def generate(
     session_id: str,
     body: GenerateBody = GenerateBody(),
@@ -124,6 +126,7 @@ async def generate(
         except Exception as exc:
             logger.warning("[generate] Section regeneration failed: %s", exc)
             raise HTTPException(500, "Section regeneration failed. Please try again.")
+        result = keep_candidate_contacts(result, f"{resume_text}\n{json.dumps(user_profile, default=str)}")
         await increment_call_count(db, session_id, 1)
         if user:
             await increment_usage(db, str(user.get("_id", "")), 1, telemetry.summary()["est_cost_usd"])
@@ -144,7 +147,7 @@ async def generate(
     sample_fp    = hashlib.sha256((sample_cv_text or "").encode()).hexdigest()[:16]
     extra_instr  = body.additional_instructions or ""
     input_hash = hashlib.sha256(
-        f"{resume_text[:8000]}|{job_description[:4000]}|{target_role}|{tone}|{template_id}|{sample_fp}|{extra_instr[:500]}".encode()
+        f"{resume_text}|{job_description}|{target_role}|{tone}|{template_id}|{sample_fp}|{extra_instr}".encode()
     ).hexdigest()
 
     job, started = await gen_jobs.acquire(db, session_id, input_hash, extra_instr)
@@ -236,7 +239,7 @@ async def restore_previous_best(session_id: str, user: dict | None = Depends(get
     return {"resume": prev_resume, "eval_summary": eval_summary}
 
 
-@router.post("/sessions/{session_id}/autofix", dependencies=[Depends(require_session_access), Depends(ai_guard)])
+@router.post("/sessions/{session_id}/autofix", dependencies=[Depends(require_session_access), Depends(ai_guard), Depends(ai_run_guard)])
 async def start_autofix(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Start the async auto-fix job — Pro only.
 
@@ -294,7 +297,7 @@ async def autofix_status(session_id: str):
 
 
 @router.put("/sessions/{session_id}/resume", dependencies=[Depends(require_session_access)])
-async def save_resume(session_id: str, body: dict):
+async def save_resume(session_id: str, body: JsonObject):
     """Sync a client-side resume back into the session (used when preview loads from localStorage)."""
     db = get_db()
     result = await db.sessions.update_one(
@@ -307,7 +310,7 @@ async def save_resume(session_id: str, body: dict):
 
 
 @router.patch("/sessions/{session_id}/template", dependencies=[Depends(require_session_access)])
-async def set_session_template(session_id: str, body: dict):
+async def set_session_template(session_id: str, body: JsonObject):
     """Attach a template (and optional accent-colour variant) to the session.
 
     Body: {"template_id": "<template key>", "accent": "#1d4ed8" (optional)}

@@ -176,6 +176,8 @@ def extract_full_profile(raw_text: str) -> dict:
         skills[], experience[{role,company,dates,bullets}],
         education[{degree,institution,dates}]
     """
+    # Some patterns below are quadratic in line length; real lines are far shorter.
+    raw_text = re.sub(r"([^\n]{1000})", r"\1\n", raw_text)
     lines = [l.strip() for l in raw_text.split("\n") if l.strip()]
 
     email_m    = re.search(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}", raw_text)

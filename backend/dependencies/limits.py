@@ -33,11 +33,36 @@ async def ai_guard(request: Request, user: dict | None = Depends(get_optional_us
     if user:
         await rl.enforce(db, f"ai:user:{user['_id']}", 60, limits["ai_user_per_minute"],
                          "Too many requests — please wait a minute and try again.")
-        await check_budget(db, user, user.get("tier", "free"))
+        tier = user.get("tier", "free")
+        await check_budget(db, user, tier)
+        if tier == "free":
+            await rl.enforce(db, "ai:free", rl.DAY, limits["ai_free_total_daily"],
+                             "Free AI usage is at capacity today. Please try again tomorrow or upgrade.")
         return
     message = "You've reached today's limit for guests. Create a free account to continue."
     await rl.enforce(db, f"ai:ip:{client_ip(request)}", rl.DAY, limits["ai_guest_per_ip_daily"], message)
     await rl.enforce(db, "ai:guests", rl.DAY, limits["ai_guest_total_daily"], message)
+
+
+async def ai_run_guard(user: dict | None = Depends(get_optional_user)) -> None:
+    """For multi-call runs, on top of ai_guard. They are charged when they finish,
+    so without this a burst could start many before the budget notices the first."""
+    if user:
+        db = get_db()
+        await rl.enforce(db, f"ai:run:{user['_id']}", 600, (await rl.limits(db))["ai_runs_per_user_10min"],
+                         "Too many runs at once. Please wait a few minutes and try again.")
+
+
+async def job_api_guard(db, user: dict) -> None:
+    """The RapidAPI quota is shared by every user, so no single account may drain it."""
+    await rl.enforce(db, f"jobapi:{user['_id']}", rl.DAY, (await rl.limits(db))["job_api_per_user_daily"],
+                     "You've reached today's search limit. Please try again tomorrow.")
+
+
+async def export_guard(request: Request) -> None:
+    db = get_db()
+    await rl.enforce(db, f"export:{client_ip(request)}", rl.HOUR, (await rl.limits(db))["exports_per_ip_hourly"],
+                     "Too many exports. Please try again later.")
 
 
 async def upload_guard(request: Request) -> None:

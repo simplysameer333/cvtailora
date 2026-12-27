@@ -9,15 +9,17 @@ from __future__ import annotations
 
 import time
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from jwt import PyJWKClientConnectionError, PyJWTError
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, StringConstraints
 
 from config import settings
 from database import get_db
 from dependencies.auth import get_current_user
 from dependencies.limits import clear_login_attempts, login_guard, signup_guard
+from models.text_limits import ShortText
 from services.auth_service import (
     create_access_token,
     create_user,
@@ -33,15 +35,19 @@ router = APIRouter()
 
 # ── Request bodies ────────────────────────────────────────────────────────────
 
+# bcrypt can't take NUL and passlib refuses anything over 4096.
+Password = Annotated[str, StringConstraints(max_length=1024, pattern=r"^[^\x00]*$")]
+
+
 class RegisterBody(BaseModel):
     email: EmailStr
-    name: str
-    password: str
+    name: ShortText
+    password: Password
 
 
 class LoginBody(BaseModel):
     email: EmailStr
-    password: str
+    password: Password
 
 
 class OAuthSyncBody(BaseModel):

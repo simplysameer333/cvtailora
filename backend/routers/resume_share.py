@@ -22,7 +22,7 @@ from fastapi.responses import StreamingResponse
 
 from database import get_db
 from dependencies.auth import get_current_user
-from dependencies.security_headers import content_disposition
+from dependencies.security_headers import FRAME_ANCESTORS, content_disposition
 from services.audit import log_audit
 from services.storage import get_storage
 
@@ -131,5 +131,7 @@ async def get_shared_file(token: str):
     return StreamingResponse(
         io.BytesIO(file_bytes),
         media_type=doc.get("content_type") or "application/octet-stream",
-        headers={"Content-Disposition": content_disposition("inline", filename)},
+        headers={"Content-Disposition": content_disposition("inline", filename),
+                 # Browsers' PDF viewers need more than the API-wide default-src none.
+                 "Content-Security-Policy": FRAME_ANCESTORS},
     )

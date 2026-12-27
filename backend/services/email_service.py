@@ -13,6 +13,8 @@ logger = logging.getLogger("cvtailora")
 # Key: (error_type, path) hash — Value: last-sent epoch seconds.
 _alert_cooldown: dict[str, float] = {}
 _ALERT_COOLDOWN_S = 300  # 5 minutes between identical alerts
+# Whatever goes wrong, never spend the email quota that job alerts depend on.
+_MAX_ALERTS_PER_HOUR = 10
 
 
 def _e(value) -> str:
@@ -460,6 +462,10 @@ async def send_error_alert(method: str, path: str, exc: Exception, tb: str) -> N
     now = time.monotonic()
     if now - _alert_cooldown.get(cooldown_key, 0) < _ALERT_COOLDOWN_S:
         return  # already alerted recently for this error + path
+    for key in [k for k, sent in _alert_cooldown.items() if now - sent > 3600]:
+        del _alert_cooldown[key]
+    if len(_alert_cooldown) >= _MAX_ALERTS_PER_HOUR:
+        return
     _alert_cooldown[cooldown_key] = now
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")

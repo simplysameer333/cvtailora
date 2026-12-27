@@ -19,9 +19,9 @@ from bson import ObjectId
 from datetime import datetime, timedelta
 from database import get_db, random_id
 from dependencies.auth import get_optional_user, require_session_access
-from dependencies.limits import ai_guard, upload_guard
+from dependencies.limits import ai_guard, ai_run_guard, upload_guard
 from models.text_limits import MAX_NOTE_CHARS, MAX_RESUME_CHARS
-from services.resume_parser import parse_resume
+from services.safe_parse import parse_resume_safely
 from services.resume_checker_service import extract_contact_regex
 from services import cv_check_flow
 from services import generation_jobs as gen_jobs
@@ -46,7 +46,7 @@ async def _validate_and_parse(
     if len(file_bytes) > MAX_FILE_SIZE:
         raise HTTPException(400, "File exceeds 5 MB limit.")
     try:
-        parsed = parse_resume(file_bytes, file.filename)
+        parsed = await parse_resume_safely(file_bytes, file.filename)
     except Exception as exc:
         raise HTTPException(422, f"Failed to parse {label}. Please check the file and try again.")
     if len(parsed.get("raw_text", "")) > MAX_RESUME_CHARS:
@@ -154,7 +154,7 @@ async def upload_sample_cv(
     return {"filename": file.filename, "characters": len(parsed["raw_text"])}
 
 
-@router.post("/resume/check", dependencies=[Depends(upload_guard), Depends(ai_guard)])
+@router.post("/resume/check", dependencies=[Depends(upload_guard), Depends(ai_guard), Depends(ai_run_guard)])
 async def check_resume_quality(
     file: UploadFile = File(...),
     user: dict | None = Depends(get_optional_user),
@@ -167,7 +167,7 @@ async def check_resume_quality(
     """
     parsed, _ = await _validate_and_parse(file, label="CV", require_text=True)
 
-    text_hash = hashlib.sha256(parsed["raw_text"][:8000].encode()).hexdigest()
+    text_hash = hashlib.sha256(parsed["raw_text"].encode()).hexdigest()
     db = get_db()
     cached = await db.cv_check_results.find_one(
         {"text_hash": text_hash, "created_at": {"$gt": datetime.utcnow() - timedelta(days=7)}},
@@ -184,7 +184,6 @@ async def check_resume_quality(
                 "created_at": datetime.utcnow(), "text_hash": text_hash,
                 "overall_score": cached["overall_score"], "file_ext": cached.get("file_ext", ""),
                 "result": cached["result"],
-                "raw_text": parsed["raw_text"],
                 "extracted_profile": full_profile_c,
                 "categories": cached.get("categories", []),
             })

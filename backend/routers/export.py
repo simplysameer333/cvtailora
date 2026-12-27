@@ -3,10 +3,13 @@ import io
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from bson import ObjectId
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
+import asyncio
 from database import get_db, get_fs, random_id
 from dependencies.auth import get_optional_user, require_session_access
+from dependencies.limits import export_guard
+from models.text_limits import MAX_HTML_CHARS, JsonObject
 from services.audit import log_audit
 from services.file_generator import generate_docx, generate_pdf
 from services.docx_templates import generate_docx_from_key, KNOWN_TEMPLATE_KEYS
@@ -16,15 +19,15 @@ router = APIRouter()
 
 class ExportBody(BaseModel):
     include_pdf: bool = False
-    resume_data: dict | None = None  # fallback when session lacks generated_resume
+    resume_data: JsonObject | None = None  # fallback when session lacks generated_resume
     bold_keywords: bool = True        # bold key skills extracted from JD in the output
     # The EXACT template HTML the client previews (rendered once, client-side,
     # in lib/cvTemplates.ts). When present the PDF is printed from it with
     # headless Chromium — pixel-identical to the preview for every template.
-    rendered_html: str | None = None
+    rendered_html: str | None = Field(default=None, max_length=MAX_HTML_CHARS)
 
 
-@router.post("/export", dependencies=[Depends(require_session_access)])
+@router.post("/export", dependencies=[Depends(require_session_access), Depends(export_guard)])
 async def export_resume(
     session_id: str,
     body: ExportBody = ExportBody(),
@@ -70,19 +73,19 @@ async def export_resume(
     if template_id:
         cv_tmpl = await db.cv_templates.find_one({"key": template_id})
         if cv_tmpl is not None:
-            docx_bytes = generate_docx_from_key(
-                resume_data, template_id, bold_keywords=bold_keywords,
+            docx_bytes = await asyncio.to_thread(
+                generate_docx_from_key, resume_data, template_id, bold_keywords=bold_keywords,
                 docx_config=cv_tmpl.get("docx_config"),
                 accent_override=selected_accent,
             )
         elif template_id in KNOWN_TEMPLATE_KEYS:
-            docx_bytes = generate_docx_from_key(
-                resume_data, template_id, bold_keywords=bold_keywords,
+            docx_bytes = await asyncio.to_thread(
+                generate_docx_from_key, resume_data, template_id, bold_keywords=bold_keywords,
                 accent_override=selected_accent,
             )
 
     if docx_bytes is None:
-        docx_bytes = generate_docx(resume_data, "", bold_keywords=bold_keywords)
+        docx_bytes = await asyncio.to_thread(generate_docx, resume_data, "", bold_keywords=bold_keywords)
 
     # /download has no login (plain browser link), so the file id must be unguessable.
     docx_id = random_id()
@@ -113,7 +116,7 @@ async def export_resume(
                             render_exc,
                         )
             if pdf_bytes is None:
-                pdf_bytes = generate_pdf(resume_data, bold_keywords=bold_keywords)
+                pdf_bytes = await asyncio.to_thread(generate_pdf, resume_data, bold_keywords=bold_keywords)
             pdf_id = random_id()
             await fs.upload_from_stream_with_id(
                 pdf_id,

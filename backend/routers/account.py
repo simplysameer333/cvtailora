@@ -14,15 +14,15 @@ from typing import List
 import httpx
 from bson import ObjectId
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
 
 from config import settings
 from database import get_db, random_id
 from dependencies.auth import get_current_user
 from dependencies.limits import ai_guard, upload_guard
-from models.text_limits import JobText
+from models.text_limits import JobText, bounded_body
 from services.usage_service import charge_estimate
-from services.resume_parser import parse_resume
+from services.safe_parse import parse_resume_safely
 from services.storage import file_ext, get_storage
 from services.audit import log_audit
 from services.profile_prefill_service import prefill_full_profile
@@ -84,6 +84,8 @@ class CertificationItem(BaseModel):
 
 
 class ProfileBody(BaseModel):
+    _size = model_validator(mode="before")(bounded_body)
+
     full_name: str = ""
     email: str = ""
     phone: str = ""
@@ -156,7 +158,7 @@ async def upload_profile_resume(
         raise HTTPException(400, "File exceeds 5 MB limit.")
 
     try:
-        parsed = parse_resume(file_bytes, file.filename)
+        parsed = await parse_resume_safely(file_bytes, file.filename)
     except Exception as exc:
         logger.warning("[account] Failed to parse resume: %s", exc)
         raise HTTPException(422, "Failed to parse resume. Please check the file and try again.")
