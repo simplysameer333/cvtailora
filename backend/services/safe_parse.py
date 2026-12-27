@@ -12,9 +12,24 @@ import sys
 from pathlib import Path
 
 _BACKEND = Path(__file__).resolve().parent.parent
-_TIMEOUT_S = 60                      # a 10-page OCR takes ~30 s
-_MEMORY_BYTES = 4 * 1024 ** 3        # address space; the OCR runtime reserves over 1 GB
+_TIMEOUT_S = 90                      # 5 scanned pages take ~25 s on a fast machine
+_TEXT_MEMORY_BYTES = 1024 ** 3       # address space while extracting text, where bombs unpack
 _slots = asyncio.Semaphore(2)        # parsing is CPU-bound; more would starve requests
+
+
+def _limit_memory(max_bytes: int | None) -> None:
+    try:
+        import resource              # Linux (production) only
+    except ImportError:
+        return
+    _, hard = resource.getrlimit(resource.RLIMIT_AS)
+    resource.setrlimit(resource.RLIMIT_AS, (max_bytes or hard, hard))
+
+
+def lift_memory_limit() -> None:
+    """For OCR: its runtime reserves memory per CPU core, so no fixed limit fits.
+    ocr_service bounds the page size and count instead."""
+    _limit_memory(None)
 
 
 def _run(file_bytes: bytes, filename: str) -> dict:
@@ -35,11 +50,7 @@ async def parse_resume_safely(file_bytes: bytes, filename: str | None) -> dict:
 
 
 if __name__ == "__main__":
-    try:
-        import resource              # Linux (production) only
-        resource.setrlimit(resource.RLIMIT_AS, (_MEMORY_BYTES, _MEMORY_BYTES))
-    except ImportError:
-        pass
+    _limit_memory(_TEXT_MEMORY_BYTES)
     from services.resume_parser import parse_resume
     out = sys.stdout                 # libraries may print; keep the reply clean
     sys.stdout = sys.stderr

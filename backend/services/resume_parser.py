@@ -37,6 +37,8 @@ def _extract_pdf_text(file_bytes: bytes) -> str:
     # scan / image export (Canva, photographed page). Fall back to OCR.
     if len(text.strip()) < 100:
         from services.ocr_service import ocr_available, ocr_pdf_text
+        from services.safe_parse import lift_memory_limit
+        lift_memory_limit()
         if ocr_available():
             ocr_text = ocr_pdf_text(file_bytes)
             if len(ocr_text.strip()) > len(text.strip()):
