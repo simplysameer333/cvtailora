@@ -1,0 +1,35 @@
+# The production image against a real MongoDB. No real keys: AI and email calls can't leave.
+#   docker compose -f tests/integration/docker-compose.yml up -d --build --wait
+#   INTEGRATION=1 python -m pytest tests/integration -q
+#   docker compose -f tests/integration/docker-compose.yml down -v
+name: cvtailora-integration
+services:
+  mongo:
+    image: mongo:7
+    ports: ["127.0.0.1:27117:27017"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ping: 1}).ok"]
+      interval: 2s
+      retries: 30
+  api:
+    build: ../..
+    depends_on:
+      mongo: {condition: service_healthy}
+    ports: ["127.0.0.1:19000:9000"]
+    environment:
+      RAILWAY_ENVIRONMENT: integration      # behave as deployed
+      MONGODB_URI: mongodb://mongo:27017
+      JWT_SECRET: integration-secret-at-least-32-characters
+      DEV_BYPASS_AUTH: "false"
+      GOOGLE_CLIENT_ID: integration
+      ALLOWED_ORIGINS: https://www.cvtailora.com
+      STORAGE_BACKEND: mongo
+      ANTHROPIC_API_KEY: none
+      OPENROUTER_API_KEY: ""
+      BREVO_API_KEY: ""
+      RAPIDAPI_KEY: ""
+      LANGSMITH_TRACING: "false"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:9000/health')"]
+      interval: 3s
+      retries: 40

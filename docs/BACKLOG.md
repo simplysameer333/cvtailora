@@ -7,16 +7,11 @@ The single list of what is **not done yet**. Last updated: 2026-12-27.
 - Items marked **Owner** need the owner's accounts or a decision: remind them, don't guess.
 - Never put secrets or attack steps in this file.
 
-## 1. Before the next deploy (Owner)
-
-The security-hardening commits (`399743b` to `47af803`) are local only until pushed.
+## 1. Owner actions
 
 - [ ] Revoke the Railway API token. It is in git history, so removing it from the file is not enough.
 - [ ] Rotate the other keys: MongoDB, Anthropic, OpenRouter, Brevo, Google, AWS, RapidAPI, JWT, NextAuth.
-- [ ] Make the GitHub repo private, ideally before pushing this file.
-- [ ] Railway backend: set `GOOGLE_CLIENT_ID` to the frontend's value, or Google login returns 503.
-- [ ] Railway backend: `JWT_SECRET` random, 32+ characters (changing it signs everyone out), and
-      `DEV_BYPASS_AUTH=false`. The server refuses to start if either is unsafe.
+- [ ] Make the GitHub repo private.
 - [ ] Review admins, Pro accounts, profession prompts and the audit log for past abuse.
 
 ## 2. Check right after deploying

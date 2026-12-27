@@ -9,6 +9,7 @@ Usage
 
 The returned backend is determined entirely by STORAGE_BACKEND in .env:
     "local"  →  LocalStorageBackend  (default; great for dev + single-server)
+    "mongo"  →  MongoStorageBackend  (survives redeploys on hosts without a disk)
     "s3"     →  S3StorageBackend     (production; requires AWS_S3_BUCKET in .env)
 
 The factory is cached after the first call — one backend instance per process.
@@ -49,7 +50,11 @@ def get_storage() -> BaseStorage:
         from .local import LocalStorageBackend
         return LocalStorageBackend(settings.storage_local_path)
 
+    if backend == "mongo":
+        from .mongo import MongoStorageBackend
+        return MongoStorageBackend()
+
     raise ValueError(
         f"Unknown STORAGE_BACKEND={backend!r}. "
-        "Supported values: 'local', 's3'."
+        "Supported values: 'local', 's3', 'mongo'."
     )
