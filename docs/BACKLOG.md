@@ -9,6 +9,8 @@ The single list of what is **not done yet**. Last updated: 2026-12-27.
 
 ## 1. Owner actions
 
+- [ ] **AI is down on the live site (found 2026-12-27).** Anthropic has no credit and OpenRouter rejects the key
+      (401). Top up, set a new `OPENROUTER_API_KEY` on the Railway backend, then run the AI checks in section 2.
 - [ ] Revoke the Railway API token. It is in git history, so removing it from the file is not enough.
 - [ ] Rotate the other keys: MongoDB, Anthropic, OpenRouter, Brevo, Google, AWS, RapidAPI, JWT, NextAuth.
 - [ ] Make the GitHub repo private.

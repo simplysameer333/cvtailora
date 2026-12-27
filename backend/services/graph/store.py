@@ -26,6 +26,17 @@ def _col(db=None):
     return database[COLLECTION]
 
 
+async def fail(run: GraphRun, error: str, *, persist: bool, db=None) -> None:
+    """Record why the run failed, then raise so the calling job retries or reports it.
+    A run with no usable output must never look like a finished one scoring 0."""
+    run.status = "failed"
+    run.error = error
+    run.finished_at = run.updated_at
+    if persist:
+        await save(run, db)
+    raise RuntimeError(error)
+
+
 async def save(run: GraphRun, db=None) -> None:
     """Upsert the full run document (recomputes totals first so the stored copy
     is always internally consistent with its nodes/loops)."""

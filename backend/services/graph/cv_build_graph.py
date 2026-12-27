@@ -233,12 +233,7 @@ async def run_cv_build_graph(
 
     merge_out = results.get("merge")
     if merge_out is None:
-        run.status = "failed"
-        run.error = "section merge did not complete"
-        run.finished_at = run.updated_at
-        if persist:
-            await store.save(run, db)
-        return run
+        await store.fail(run, "section merge did not complete", persist=persist, db=db)
 
     best_resume = merge_out.content
     best_sections = {sid.split(":", 1)[1]: results[sid] for sid in section_ids if sid in results}
@@ -248,6 +243,8 @@ async def run_cv_build_graph(
     # REVIEW: the Evaluation Agent scores the merged resume (shared with CV Score).
     agg = await run_review(run, _resume_text_for_scoring(best_resume), job_description,
                            upstream="merge", llm=llm)
+    if not agg["categories"]:
+        await store.fail(run, "no quality category could be scored", persist=persist, db=db)
     best_score = agg["overall_score"]
     await _notify(f"reviewed — score {best_score}",
                   {"best_resume": best_resume, "best_score": best_score, "iteration": 1})

@@ -92,6 +92,8 @@ async def run_cv_score_graph(
 
     # ── REVIEW (first pass) ───────────────────────────────────────────────────
     agg = await run_review(run, best_text, job_description, upstream=None, llm=llm)
+    if not agg["categories"]:
+        await store.fail(run, "no quality category could be scored", persist=persist, db=db)
     best_score = agg["overall_score"]
     best_agg = agg
     if on_update:

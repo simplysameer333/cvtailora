@@ -328,7 +328,7 @@ async def run_full_generation(session_id: str, extra_instr: str, user: dict | No
                 str(detail) if isinstance(exc, HTTPException)
                 else "Resume generation failed. Please try again — your progress is saved.",
             )
-            if not isinstance(exc, HTTPException):
+            if is_recoverable_failure(exc):   # our fault, not the user's: tell the owner
                 try:
                     import traceback
                     asyncio.create_task(send_error_alert(
