@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Callable
 
+from bson import ObjectId
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jwt import PyJWTError
@@ -122,3 +123,28 @@ async def get_optional_user(
         return await get_current_user(creds)
     except HTTPException:
         return None
+
+
+async def require_session_access(
+    session_id: str,
+    user: dict | None = Depends(get_optional_user),
+) -> None:
+    """Gate for every route that takes a session_id (path or query).
+
+    A session created by a signed-in user is visible to that user only. An
+    anonymous session has no owner: its random, unguessable id is the key.
+    """
+    from database import get_db
+    session = None
+    if ObjectId.is_valid(session_id):
+        session = await get_db().sessions.find_one({"_id": ObjectId(session_id)}, {"user_id": 1})
+    if not session:
+        raise HTTPException(404, "Session not found.")
+    owner = session.get("user_id")
+    if owner is None:
+        return
+    if user is None:
+        raise HTTPException(401, "Please sign in to continue.")
+    if user["_id"] != owner:
+        # Same answer as a missing session, so ids can't be probed.
+        raise HTTPException(404, "Session not found.")

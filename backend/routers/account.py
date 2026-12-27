@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from config import settings
-from database import get_db
+from database import get_db, random_id
 from dependencies.auth import get_current_user
 from services.resume_parser import parse_resume
 from services.storage import get_storage
@@ -213,6 +213,7 @@ async def session_from_profile(
 
     db = get_db()
     result = await db.sessions.insert_one({
+        "_id": random_id(),
         "user_id": user["_id"],
         "created_at": datetime.utcnow(),
         "resume_parsed": {"raw_text": profile["resume_text"], "filename": "profile-resume"},

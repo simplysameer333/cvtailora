@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from pydantic import BaseModel
 from database import get_db
+from dependencies.auth import require_session_access
 
 router = APIRouter()
 
@@ -10,7 +11,7 @@ class JobDescriptionBody(BaseModel):
     job_description: str
 
 
-@router.post("/job-description")
+@router.post("/job-description", dependencies=[Depends(require_session_access)])
 async def save_job_description(session_id: str, body: JobDescriptionBody):
     db = get_db()
     result = await db.sessions.update_one(

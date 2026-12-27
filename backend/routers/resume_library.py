@@ -25,7 +25,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from config import settings
-from database import get_db
+from database import get_db, random_id
 from dependencies.auth import get_current_user, require_feature
 from services.resume_parser import parse_resume
 from services.storage import get_storage
@@ -145,7 +145,8 @@ async def save_from_session(
         session = await db.sessions.find_one({"_id": ObjectId(body.session_id)})
     except Exception:
         session = None
-    if not session:
+    # An ownerless (anonymous) session may be claimed; another user's may not.
+    if not session or session.get("user_id") not in (None, user["_id"]):
         raise HTTPException(404, "Session not found.")
     if not session.get("generated_resume"):
         raise HTTPException(400, "No generated resume found in this session.")
@@ -281,6 +282,8 @@ async def create_session_from_library(
         }
 
     result = await db.sessions.insert_one({
+        "_id": random_id(),
+        "user_id": user["_id"],
         "created_at": datetime.utcnow(),
         "resume_parsed": {
             "raw_text": resume_text,

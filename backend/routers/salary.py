@@ -11,13 +11,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from database import get_db
-from dependencies.auth import get_current_user
+from dependencies.auth import get_current_user, require_session_access
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
-@router.post("/sessions/{session_id}/salary-benchmark")
+@router.post("/sessions/{session_id}/salary-benchmark", dependencies=[Depends(require_session_access)])
 async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_current_user)):
     """Generate (or return cached) salary benchmark for this session's job description."""
     db = get_db()
@@ -46,7 +46,7 @@ async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_cu
         raise HTTPException(500, f"Salary benchmark failed: {exc}")
 
 
-@router.get("/sessions/{session_id}/salary-benchmark")
+@router.get("/sessions/{session_id}/salary-benchmark", dependencies=[Depends(require_session_access)])
 async def get_session_salary_benchmark(session_id: str, _user: dict = Depends(get_current_user)):
     """Return the cached salary benchmark for this session, or 404 if not yet generated."""
     db = get_db()

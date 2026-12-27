@@ -5,7 +5,7 @@ from pydantic import BaseModel
 from bson import ObjectId
 from database import get_db
 from config import settings
-from dependencies.auth import get_optional_user
+from dependencies.auth import get_optional_user, require_session_access
 from services.usage_service import check_budget, increment_usage
 
 router = APIRouter()
@@ -53,7 +53,7 @@ async def generate_cover_letter_standalone(
     return result
 
 
-@router.post("/sessions/{session_id}/cover-letter")
+@router.post("/sessions/{session_id}/cover-letter", dependencies=[Depends(require_session_access)])
 async def generate_cover_letter(
     session_id: str,
     user: dict | None = Depends(get_optional_user),
@@ -107,7 +107,7 @@ async def generate_cover_letter(
     return result
 
 
-@router.get("/sessions/{session_id}/cover-letter")
+@router.get("/sessions/{session_id}/cover-letter", dependencies=[Depends(require_session_access)])
 async def get_cover_letter(session_id: str):
     """Retrieve a previously generated cover letter for this session."""
     db = get_db()

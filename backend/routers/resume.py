@@ -23,8 +23,8 @@ import uuid
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends
 from bson import ObjectId
 from datetime import datetime, timedelta
-from database import get_db
-from dependencies.auth import get_optional_user
+from database import get_db, random_id
+from dependencies.auth import get_optional_user, require_session_access
 from services.resume_parser import parse_resume
 from services.storage import get_storage
 from services.resume_checker_service import extract_contact_regex
@@ -111,6 +111,7 @@ async def upload_resume(
     # ── Create session ─────────────────────────────────────────────────────────
     db = get_db()
     result = await db.sessions.insert_one({
+        "_id": random_id(),
         "user_id": user["_id"] if user else None,
         "created_at": datetime.utcnow(),
         "resume_parsed": parsed,
@@ -144,7 +145,7 @@ async def upload_resume(
     return {"session_id": session_id, "parsed": parsed}
 
 
-@router.post("/resume/sample-format")
+@router.post("/resume/sample-format", dependencies=[Depends(require_session_access)])
 async def upload_sample_cv(
     session_id: str,
     file: UploadFile = File(...),

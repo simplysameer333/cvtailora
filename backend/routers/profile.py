@@ -1,7 +1,8 @@
 import logging
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from database import get_db
+from dependencies.auth import require_session_access
 from models.session import UserProfile
 from services.profile_prefill_service import prefill_contact_fields
 
@@ -9,7 +10,7 @@ router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
-@router.get("/profile/prefill")
+@router.get("/profile/prefill", dependencies=[Depends(require_session_access)])
 async def prefill_profile(session_id: str):
     db = get_db()
     session = await db.sessions.find_one(
@@ -63,7 +64,7 @@ async def prefill_profile(session_id: str):
     return data
 
 
-@router.get("/profile/session")
+@router.get("/profile/session", dependencies=[Depends(require_session_access)])
 async def get_session_profile(session_id: str):
     """Return the saved user_profile for a session (used for template live preview)."""
     db = get_db()
@@ -78,7 +79,7 @@ async def get_session_profile(session_id: str):
     return session["user_profile"]
 
 
-@router.post("/profile")
+@router.post("/profile", dependencies=[Depends(require_session_access)])
 async def save_profile(session_id: str, profile: UserProfile):
     db = get_db()
     result = await db.sessions.update_one(

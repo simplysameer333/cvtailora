@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from bson import ObjectId
 from database import get_db
-from dependencies.auth import get_current_user, get_optional_user
+from dependencies.auth import get_current_user, get_optional_user, require_session_access
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
@@ -24,7 +24,7 @@ class EmailPrepRequest(BaseModel):
     detected_role: str = ""
 
 
-@router.post("/sessions/{session_id}/interview-prep")
+@router.post("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access)])
 async def generate_interview_prep_for_session(
     session_id: str,
     user: dict | None = Depends(get_optional_user),
@@ -73,7 +73,7 @@ async def generate_interview_prep_for_session(
         raise HTTPException(500, f"Interview prep generation failed: {exc}")
 
 
-@router.get("/sessions/{session_id}/interview-prep")
+@router.get("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access)])
 async def get_interview_prep_for_session(session_id: str):
     """Retrieve a previously generated interview prep for this session."""
     db = get_db()

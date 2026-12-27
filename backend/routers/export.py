@@ -5,8 +5,8 @@ from fastapi.responses import StreamingResponse
 from bson import ObjectId
 from pydantic import BaseModel
 from datetime import datetime
-from database import get_db, get_fs
-from dependencies.auth import get_optional_user
+from database import get_db, get_fs, random_id
+from dependencies.auth import get_optional_user, require_session_access
 from services.audit import log_audit
 from services.file_generator import generate_docx, generate_pdf
 from services.docx_templates import generate_docx_from_key, KNOWN_TEMPLATE_KEYS
@@ -24,7 +24,7 @@ class ExportBody(BaseModel):
     rendered_html: str | None = None
 
 
-@router.post("/export")
+@router.post("/export", dependencies=[Depends(require_session_access)])
 async def export_resume(
     session_id: str,
     body: ExportBody = ExportBody(),
@@ -84,7 +84,10 @@ async def export_resume(
     if docx_bytes is None:
         docx_bytes = generate_docx(resume_data, "", bold_keywords=bold_keywords)
 
-    docx_id = await fs.upload_from_stream(
+    # /download has no login (plain browser link), so the file id must be unguessable.
+    docx_id = random_id()
+    await fs.upload_from_stream_with_id(
+        docx_id,
         f"resume_{session_id}.docx",
         io.BytesIO(docx_bytes),
         metadata={"session_id": session_id, "uploadDate": datetime.utcnow()},
@@ -111,7 +114,9 @@ async def export_resume(
                         )
             if pdf_bytes is None:
                 pdf_bytes = generate_pdf(resume_data, bold_keywords=bold_keywords)
-            pdf_id = await fs.upload_from_stream(
+            pdf_id = random_id()
+            await fs.upload_from_stream_with_id(
+                pdf_id,
                 f"resume_{session_id}.pdf",
                 io.BytesIO(pdf_bytes),
                 metadata={"session_id": session_id, "uploadDate": datetime.utcnow()},

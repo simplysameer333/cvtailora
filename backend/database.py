@@ -1,3 +1,6 @@
+import secrets
+
+from bson import ObjectId
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorGridFSBucket
 from pymongo import IndexModel, ASCENDING
 from config import settings
@@ -77,6 +80,12 @@ async def _ensure_indexes():
     # keeps database.py free of a services.graph import cycle.
     from services.graph import store as graph_store
     await graph_store.ensure_indexes(db)
+
+
+def random_id() -> ObjectId:
+    """Unguessable id for documents reachable without a login. A default ObjectId
+    is timestamp + process constant + counter, so its neighbours can be derived."""
+    return ObjectId(secrets.token_bytes(12))
 
 
 def get_db():

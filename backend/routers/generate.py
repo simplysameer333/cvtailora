@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from typing import Optional
 from config import settings
 from database import get_db
-from dependencies.auth import get_optional_user
+from dependencies.auth import get_optional_user, require_session_access
 from services.audit import log_audit
 from services.pipeline import generator, telemetry
 from services import generation_jobs as gen_jobs
@@ -40,7 +40,7 @@ class GenerateBody(BaseModel):
     additional_instructions: Optional[str] = None
 
 
-@router.post("/generate")
+@router.post("/generate", dependencies=[Depends(require_session_access)])
 async def generate(
     session_id: str,
     body: GenerateBody = GenerateBody(),
@@ -157,7 +157,7 @@ async def generate(
     return {"async": True, "job": gen_jobs.serialize(job, include_result=False)}
 
 
-@router.get("/generate/status")
+@router.get("/generate/status", dependencies=[Depends(require_session_access)])
 async def generation_status(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Progress/result polling for the async generation job. Each poll is a
     short request — immune to the idle-connection kills that broke the old
@@ -188,7 +188,7 @@ async def generation_status(session_id: str, user: dict | None = Depends(get_opt
     return gen_jobs.serialize(job)
 
 
-@router.post("/sessions/{session_id}/restore-previous-best")
+@router.post("/sessions/{session_id}/restore-previous-best", dependencies=[Depends(require_session_access)])
 async def restore_previous_best(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Undo a regenerate that scored lower than the session's prior best.
 
@@ -238,7 +238,7 @@ async def restore_previous_best(session_id: str, user: dict | None = Depends(get
     return {"resume": prev_resume, "eval_summary": eval_summary}
 
 
-@router.post("/sessions/{session_id}/autofix")
+@router.post("/sessions/{session_id}/autofix", dependencies=[Depends(require_session_access)])
 async def start_autofix(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Start the async auto-fix job — Pro only.
 
@@ -278,7 +278,7 @@ async def start_autofix(session_id: str, user: dict | None = Depends(get_optiona
     return {"async": True, "job": autofix_jobs.serialize(job, include_result=False)}
 
 
-@router.get("/sessions/{session_id}/autofix/status")
+@router.get("/sessions/{session_id}/autofix/status", dependencies=[Depends(require_session_access)])
 async def autofix_status(session_id: str):
     """Progress/result polling for the async auto-fix job.
 
@@ -297,7 +297,7 @@ async def autofix_status(session_id: str):
     return autofix_jobs.serialize(job)
 
 
-@router.put("/sessions/{session_id}/resume")
+@router.put("/sessions/{session_id}/resume", dependencies=[Depends(require_session_access)])
 async def save_resume(session_id: str, body: dict):
     """Sync a client-side resume back into the session (used when preview loads from localStorage)."""
     db = get_db()
@@ -310,7 +310,7 @@ async def save_resume(session_id: str, body: dict):
     return {"ok": True}
 
 
-@router.patch("/sessions/{session_id}/template")
+@router.patch("/sessions/{session_id}/template", dependencies=[Depends(require_session_access)])
 async def set_session_template(session_id: str, body: dict):
     """Attach a template (and optional accent-colour variant) to the session.
 
@@ -335,7 +335,7 @@ async def set_session_template(session_id: str, body: dict):
     return {"selected_template_id": template_id, "selected_accent": accent}
 
 
-@router.put("/sessions/{session_id}/locked-facts")
+@router.put("/sessions/{session_id}/locked-facts", dependencies=[Depends(require_session_access)])
 async def set_locked_facts(
     session_id: str,
     body: dict,
@@ -365,7 +365,7 @@ async def set_locked_facts(
     return {"locked_facts": locked}
 
 
-@router.get("/sessions/{session_id}/skill-gaps")
+@router.get("/sessions/{session_id}/skill-gaps", dependencies=[Depends(require_session_access)])
 async def skill_gaps(session_id: str):
     """Skill gap analysis — matched vs missing JD skills for this session.
 
@@ -403,7 +403,7 @@ async def skill_gaps(session_id: str):
         raise HTTPException(500, f"Skill gap analysis failed: {exc}")
 
 
-@router.post("/sessions/{session_id}/fit-score")
+@router.post("/sessions/{session_id}/fit-score", dependencies=[Depends(require_session_access)])
 async def fit_score(session_id: str):
     """Pre-generation fit assessment — scores candidate-job match before running the pipeline.
 
