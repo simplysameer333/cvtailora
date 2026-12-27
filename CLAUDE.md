@@ -1,5 +1,11 @@
 # CVTailora — Engineering Directions
 
+## Pending and future work
+
+The backlog below is loaded into every session. Check it before planning work and mention items that affect the task. Delete items when they ship; add anything deferred.
+
+@docs/BACKLOG.md
+
 ## LLM / Agent design
 
 **One dedicated LLM call per purpose. Each call targets a single task, with a focused, clean system prompt.**
