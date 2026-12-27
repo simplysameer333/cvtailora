@@ -122,7 +122,8 @@ async def generate(
                 sample_cv_text=sample_cv_text,
             )
         except Exception as exc:
-            raise HTTPException(500, f"Section regeneration failed: {exc}")
+            logger.warning("[generate] Section regeneration failed: %s", exc)
+            raise HTTPException(500, "Section regeneration failed. Please try again.")
         await increment_call_count(db, session_id, 1)
         if user:
             await increment_usage(db, str(user.get("_id", "")), 1, telemetry.summary()["est_cost_usd"])
@@ -396,7 +397,7 @@ async def skill_gaps(session_id: str, user: dict | None = Depends(get_optional_u
         return result
     except Exception as exc:
         logger.warning("[skill_gaps] Failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Skill gap analysis failed: {exc}")
+        raise HTTPException(500, "Skill gap analysis failed. Please try again.")
 
 
 @router.post("/sessions/{session_id}/fit-score", dependencies=[Depends(require_session_access), Depends(ai_guard)])
@@ -433,4 +434,4 @@ async def fit_score(session_id: str, user: dict | None = Depends(get_optional_us
         return result
     except Exception as exc:
         logger.warning("[fit_score] Failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Fit scoring failed: {exc}")
+        raise HTTPException(500, "Fit scoring failed. Please try again.")

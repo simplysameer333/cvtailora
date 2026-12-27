@@ -13,7 +13,7 @@ from config import settings
 from database import get_db
 
 _pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
-_ACCESS_TTL_H = 24
+ACCESS_TTL_S = 24 * 3600
 
 
 def hash_password(plain: str) -> str:
@@ -25,7 +25,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: str, email: str, tier: str, is_superadmin: bool = False) -> str:
-    exp = datetime.now(timezone.utc) + timedelta(hours=_ACCESS_TTL_H)
+    exp = datetime.now(timezone.utc) + timedelta(seconds=ACCESS_TTL_S)
     return jwt.encode(
         {"sub": user_id, "email": email, "tier": tier, "is_superadmin": is_superadmin, "exp": exp},
         settings.jwt_secret,

@@ -1,4 +1,5 @@
 import hashlib
+import html as html_lib
 import logging
 import time
 from datetime import datetime, timezone
@@ -12,6 +13,17 @@ logger = logging.getLogger("cvtailora")
 # Key: (error_type, path) hash — Value: last-sent epoch seconds.
 _alert_cooldown: dict[str, float] = {}
 _ALERT_COOLDOWN_S = 300  # 5 minutes between identical alerts
+
+
+def _e(value) -> str:
+    """Escape text for HTML. Names, job data and AI output are all outsiders' text."""
+    return html_lib.escape(str(value or ""))
+
+
+def _safe_url(url, fallback: str = "") -> str:
+    """Only web links reach a reader's inbox; javascript:, data: and the like do not."""
+    url = str(url or "")
+    return html_lib.escape(url) if url.startswith(("https://", "http://")) else fallback
 
 
 def _time_ago(dt_str: str | None) -> str:
@@ -81,9 +93,9 @@ async def send_no_results_email(
       <div style="font-size:13px;color:#bfdbfe;margin-top:4px;">Your daily job alert</div>
     </div>
     <div style="background:#f8fafc;padding:28px 32px 24px;">
-      <p style="font-size:16px;color:#1e293b;margin:0 0 8px;">Hi {user_name},</p>
+      <p style="font-size:16px;color:#1e293b;margin:0 0 8px;">Hi {_e(user_name)},</p>
       <p style="font-size:14px;color:#475569;margin:0 0 20px;">
-        We searched for jobs matching your alert <strong>&ldquo;{alert_name}&rdquo;</strong>
+        We searched for jobs matching your alert <strong>&ldquo;{_e(alert_name)}&rdquo;</strong>
         but didn&rsquo;t find any results today.
         We&rsquo;ll keep checking and email you as soon as matching jobs appear.
       </p>
@@ -200,10 +212,12 @@ def _render_alert_email(
 
     job_cards_html = ""
     for job in jobs:
+        initials = _e((job.get("employer_name") or "?")[:2].upper())
+        job = {k: _e(v) if isinstance(v, str) and not k.endswith(("_link", "_logo", "_utc")) else v
+               for k, v in job.items()}
         title = job.get("job_title", "Untitled Role")
         employer = job.get("employer_name", "")
         publisher = job.get("job_publisher", "")
-        logo = job.get("employer_logo", "")
 
         location = ", ".join(filter(None, [
             job.get("job_city"), job.get("job_state"), job.get("job_country"),
@@ -211,17 +225,14 @@ def _render_alert_email(
         emp_type = emp_type_map.get(job.get("job_employment_type", ""), "")
         is_remote = job.get("job_is_remote", False)
 
-        apply_link = job.get("job_apply_link") or f"{frontend_url}/jobs"
-        if apply_link == "#":
-            apply_link = f"{frontend_url}/jobs"
+        apply_link = _safe_url(job.get("job_apply_link"), f"{frontend_url}/jobs")
 
         salary = _fmt_salary(job)
         posted = _time_ago(job.get("job_posted_at_datetime_utc"))
-        skills = (job.get("job_required_skills") or [])[:4]
+        skills = [_e(s) for s in (job.get("job_required_skills") or [])[:4]]
 
         # Logo: use employer_logo from JSearch when available, else coloured initials
-        initials = (employer[:2] if employer else "?").upper()
-        logo_url = job.get("employer_logo", "")
+        logo_url = _safe_url(job.get("employer_logo"))
         if logo_url:
             logo_cell = (
                 f'<img src="{logo_url}" width="48" height="48" alt="{initials}" '
@@ -315,10 +326,10 @@ def _render_alert_email(
     # so the user isn't misled into thinking these are brand-new results.
     intro_html = (
         (f"No new postings since your last alert, so here are your "
-         f"<strong>{count_label}</strong> for <strong>&ldquo;{alert_name}&rdquo;</strong>.")
+         f"<strong>{count_label}</strong> for <strong>&ldquo;{_e(alert_name)}&rdquo;</strong>.")
         if resent else
         (f"Here are your <strong>{count_label}</strong> matching your alert "
-         f"<strong>&ldquo;{alert_name}&rdquo;</strong>.")
+         f"<strong>&ldquo;{_e(alert_name)}&rdquo;</strong>.")
     )
 
     return f"""<!DOCTYPE html>
@@ -337,7 +348,7 @@ def _render_alert_email(
     </div>
 
     <div style="background:#f8fafc;padding:28px 32px 16px;">
-      <p style="font-size:16px;color:#1e293b;margin:0 0 6px;">Hi {user_name},</p>
+      <p style="font-size:16px;color:#1e293b;margin:0 0 6px;">Hi {_e(user_name)},</p>
       <p style="font-size:14px;color:#475569;margin:0 0 24px;">
         {intro_html}
       </p>
@@ -383,7 +394,7 @@ async def send_scheduler_failure_alert(failed: int, total: int, sample_errors: l
 
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     errors_html = "".join(
-        f'<li style="font-size:12px;color:#475569;margin-bottom:4px;">{e}</li>'
+        f'<li style="font-size:12px;color:#475569;margin-bottom:4px;">{_e(e)}</li>'
         for e in sample_errors[:5]
     )
 
@@ -478,7 +489,7 @@ async def send_error_alert(method: str, path: str, exc: Exception, tb: str) -> N
         </tr>
         <tr>
           <td style="padding:6px 0;color:#64748b;font-size:13px;">Request</td>
-          <td style="padding:6px 0;font-size:13px;font-weight:600;color:#0f172a;">{method} {path}</td>
+          <td style="padding:6px 0;font-size:13px;font-weight:600;color:#0f172a;">{_e(method)} {_e(path)}</td>
         </tr>
         <tr>
           <td style="padding:6px 0;color:#64748b;font-size:13px;">Error type</td>
@@ -486,7 +497,7 @@ async def send_error_alert(method: str, path: str, exc: Exception, tb: str) -> N
         </tr>
         <tr>
           <td style="padding:6px 0;color:#64748b;font-size:13px;">Message</td>
-          <td style="padding:6px 0;font-size:13px;color:#0f172a;">{str(exc)[:500]}</td>
+          <td style="padding:6px 0;font-size:13px;color:#0f172a;">{_e(str(exc)[:500])}</td>
         </tr>
       </table>
 
@@ -494,7 +505,7 @@ async def send_error_alert(method: str, path: str, exc: Exception, tb: str) -> N
       <p style="font-size:13px;font-weight:600;color:#334155;margin:0 0 8px;">Traceback</p>
       <pre style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;
                   padding:14px;font-size:11px;color:#334155;overflow:auto;
-                  white-space:pre-wrap;word-break:break-all;margin:0;">{tb_truncated}</pre>
+                  white-space:pre-wrap;word-break:break-all;margin:0;">{_e(tb_truncated)}</pre>
     </div>
 
     <div style="padding:16px 24px;border-top:1px solid #e2e8f0;text-align:center;">
@@ -544,14 +555,14 @@ async def send_interview_prep_email(
 
     def _q_html(i: int, q: dict) -> str:
         points = "".join(
-            f'<li style="font-size:13px;color:#475569;margin:2px 0;">{p}</li>'
+            f'<li style="font-size:13px;color:#475569;margin:2px 0;">{_e(p)}</li>'
             for p in (q.get("key_points") or [])
         )
         return f"""
       <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;margin:0 0 12px;">
-        <div style="font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;">{q.get("category", "")}</div>
-        <div style="font-size:15px;font-weight:600;color:#0f172a;margin:4px 0 6px;">{i}. {q.get("question", "")}</div>
-        <div style="font-size:12px;color:#64748b;margin:0 0 8px;"><em>Why they ask: {q.get("why_asked", "")}</em></div>
+        <div style="font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:0.5px;">{_e(q.get("category"))}</div>
+        <div style="font-size:15px;font-weight:600;color:#0f172a;margin:4px 0 6px;">{i}. {_e(q.get("question"))}</div>
+        <div style="font-size:12px;color:#64748b;margin:0 0 8px;"><em>Why they ask: {_e(q.get("why_asked"))}</em></div>
         <div style="font-size:12px;font-weight:600;color:#334155;">Cover these points:</div>
         <ul style="margin:4px 0 0;padding-left:18px;">{points}</ul>
       </div>"""
@@ -560,7 +571,7 @@ async def send_interview_prep_email(
     tip_html = (
         f'<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;'
         f'padding:14px 20px;margin:16px 0 0;font-size:13px;color:#065f46;">'
-        f'<strong>Prep tip:</strong> {prep_tip}</div>'
+        f'<strong>Prep tip:</strong> {_e(prep_tip)}</div>'
         if prep_tip else ""
     )
 
@@ -574,10 +585,10 @@ async def send_interview_prep_email(
       <div style="font-size:13px;color:#6ee7b7;margin-top:4px;">Your interview prep pack</div>
     </div>
     <div style="background:#f8fafc;padding:28px 32px 24px;">
-      <p style="font-size:16px;color:#1e293b;margin:0 0 8px;">Hi {user_name},</p>
+      <p style="font-size:16px;color:#1e293b;margin:0 0 8px;">Hi {_e(user_name)},</p>
       <p style="font-size:14px;color:#475569;margin:0 0 20px;">
         Here are your <strong>{len(questions)} most likely interview questions</strong>
-        for the <strong>{role or "target"}</strong> role — with why each gets asked
+        for the <strong>{_e(role) or "target"}</strong> role — with why each gets asked
         and the points to hit in your answer.
       </p>
       {questions_html}

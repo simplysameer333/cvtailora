@@ -47,7 +47,7 @@ async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_cu
         return result
     except Exception as exc:
         logger.warning("[salary] Failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Salary benchmark failed: {exc}")
+        raise HTTPException(500, "Salary benchmark failed. Please try again.")
 
 
 @router.get("/sessions/{session_id}/salary-benchmark", dependencies=[Depends(require_session_access)])
@@ -82,4 +82,4 @@ async def standalone_salary_estimate(
         return result
     except Exception as exc:
         logger.warning("[salary] Standalone estimate failed: %s", exc)
-        raise HTTPException(500, f"Salary benchmark failed: {exc}")
+        raise HTTPException(500, "Salary benchmark failed. Please try again.")

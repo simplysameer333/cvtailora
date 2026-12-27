@@ -41,7 +41,7 @@ async def generate_cover_letter_standalone(
         result = await _generate(body.resume_text, body.job_description, {}, role_override=body.role_override)
     except Exception as exc:
         logger.exception("[cover_letter_standalone] Generation failed: %s", exc)
-        raise HTTPException(500, f"Cover letter generation failed: {exc}")
+        raise HTTPException(500, "Cover letter generation failed. Please try again.")
 
     if user:
         await increment_usage(db, str(user.get("_id", "")), 1, 0.012)
@@ -83,7 +83,7 @@ async def generate_cover_letter(
         result = await _generate(resume_text, job_description, user_profile, context=context)
     except Exception as exc:
         logger.exception("[cover_letter] Generation failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Cover letter generation failed: {exc}")
+        raise HTTPException(500, "Cover letter generation failed. Please try again.")
 
     # Persist on session
     await db.sessions.update_one(

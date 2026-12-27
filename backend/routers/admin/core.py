@@ -156,16 +156,8 @@ async def admin_delete_user(user_id: str, admin: dict = Depends(require_superadm
         raise HTTPException(404, "User not found.")
     if doc.get("is_superadmin"):
         raise HTTPException(400, "Cannot delete another superadmin account.")
-    # Hard delete user + their associated data
-    import asyncio
-    await asyncio.gather(
-        db.users.delete_one({"_id": oid}),
-        db.user_profiles.delete_one({"user_id": oid}),
-        db.job_alerts.delete_many({"user_id": oid}),
-        db.saved_jobs.delete_many({"user_id": str(oid)}),
-        db.saved_resumes.delete_many({"user_id": oid}),
-        db.audit_log.delete_many({"user_id": str(oid)}),
-    )
+    from services.user_deletion import purge_user
+    await purge_user(db, oid)
     # Logged under the acting admin (not the deleted user), so it survives the purge above.
     log_audit(admin, "user.delete", {"target": doc.get("email", "")})
 
@@ -184,7 +176,7 @@ async def get_user_stats(user_id: str, _: dict = Depends(require_superadmin)):
         db.sessions.count_documents({"user_id": oid}),
         db.saved_resumes.count_documents({"user_id": oid}),
         db.job_alerts.count_documents({"user_id": oid}),
-        db.saved_jobs.count_documents({"user_id": str(oid)}),
+        db.saved_jobs.count_documents({"user_id": oid}),
     )
     return {
         "user_id": user_id,

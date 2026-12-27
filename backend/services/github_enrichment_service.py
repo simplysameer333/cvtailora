@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from urllib.parse import quote
 from typing import Any
 from services.llm.untrusted import with_data_rule
 from config import settings
@@ -72,7 +73,7 @@ async def _fetch_repos(github_username: str) -> list[dict[str, Any]]:
     """Fetch top-30 public repos sorted by stars. Returns [] on any error."""
     import httpx
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
-    url = f"{_GITHUB_API}/users/{github_username}/repos"
+    url = f"{_GITHUB_API}/users/{quote(github_username, safe='')}/repos"
     params = {"per_page": str(_MAX_REPOS_TO_FETCH), "sort": "stars", "direction": "desc", "type": "owner"}
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:

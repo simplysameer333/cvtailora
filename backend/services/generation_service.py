@@ -268,7 +268,7 @@ async def run_full_generation(session_id: str, extra_instr: str, user: dict | No
             await _generation_body(db, session_id, extra_instr, user, input_hash)
             return
         except Exception as exc:
-            detail = exc.detail if isinstance(exc, HTTPException) else str(exc)
+            detail = exc.detail if isinstance(exc, HTTPException) else "Resume generation failed. Please try again."
             if is_recoverable_failure(exc) and attempt < _MAX_JOB_ATTEMPTS:
                 logger.warning(
                     "[generate-job] session %s attempt %d/%d hit recoverable failure (%s) "
@@ -471,7 +471,7 @@ async def _generation_body(db, session_id: str, extra_instr: str, user: dict | N
                        pipeline_timeout, session_id)
     except Exception as exc:
         logger.exception("[generate] graph engine failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Resume generation failed: {exc}")
+        raise HTTPException(500, "Resume generation failed. Please try again.")
 
     # ── Map the graph output into the final_state shape the downstream expects ─
     if graph_run is not None:

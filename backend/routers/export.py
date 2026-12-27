@@ -125,7 +125,7 @@ async def export_resume(
         except Exception as e:
             import traceback
             traceback.print_exc()
-            output_files["pdf_error"] = str(e)
+            output_files["pdf_error"] = "PDF export failed. Please try again."
 
     await db.sessions.update_one(
         {"_id": ObjectId(session_id)},

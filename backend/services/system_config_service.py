@@ -49,6 +49,7 @@ DEFAULTS: dict = {
         "uploads_per_ip_hourly": 30,
         "signups_per_ip_hourly": 10,
         "login_failures_per_15min": 10,
+        "emails_per_user_daily": 10,
     },
     # Global accent-colour palette offered as template colour variants when a
     # cv_templates doc has no per-template `accent_variants` list. DATA — the

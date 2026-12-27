@@ -7,6 +7,7 @@ from database import get_db
 from dependencies.auth import get_current_user, get_optional_user, require_session_access
 from dependencies.limits import ai_guard
 from models.text_limits import JobText, NoteText, ResumeText
+from services import rate_limit as rl
 from services.usage_service import charge_estimate
 
 router = APIRouter()
@@ -22,9 +23,9 @@ class StandaloneInterviewPrepRequest(BaseModel):
 
 
 class EmailPrepRequest(BaseModel):
-    questions: list[dict]
-    prep_tip: str = ""
-    detected_role: str = ""
+    questions: list[dict[str, NoteText | list[NoteText] | int | None]]
+    prep_tip: NoteText = ""
+    detected_role: NoteText = ""
 
 
 @router.post("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access), Depends(ai_guard)])
@@ -74,7 +75,7 @@ async def generate_interview_prep_for_session(
         return result
     except Exception as exc:
         logger.exception("[interview_prep] Failed for session %s: %s", session_id, exc)
-        raise HTTPException(500, f"Interview prep generation failed: {exc}")
+        raise HTTPException(500, "Interview prep generation failed. Please try again.")
 
 
 @router.get("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access)])
@@ -115,7 +116,7 @@ async def generate_interview_prep_standalone(
         )
     except Exception as exc:
         logger.exception("[interview_prep_standalone] Failed: %s", exc)
-        raise HTTPException(500, f"Interview prep generation failed: {exc}")
+        raise HTTPException(500, "Interview prep generation failed. Please try again.")
 
     await charge_estimate(get_db(), user, "interview_prep")
     if user:
@@ -136,6 +137,11 @@ async def email_interview_prep(
     if not body.questions:
         raise HTTPException(422, "No questions to send.")
 
+    # Addresses aren't verified at sign-up, so this must not become a mail cannon.
+    db = get_db()
+    await rl.enforce(db, f"email:user:{user['_id']}", rl.DAY, (await rl.limits(db))["emails_per_user_daily"],
+                     "You've reached today's email limit. Please try again tomorrow.")
+
     from services.email_service import send_interview_prep_email
     from services.audit import log_audit
 
@@ -149,7 +155,7 @@ async def email_interview_prep(
         )
     except Exception as exc:
         logger.exception("[interview_prep_email] Failed for %s: %s", user.get("email"), exc)
-        raise HTTPException(502, f"Email delivery failed: {exc}")
+        raise HTTPException(502, "Email delivery failed. Please try again.")
 
     log_audit(user, "interview_prep.email_sent", {
         "question_count": len(body.questions),

@@ -15,7 +15,9 @@ Tier limits:
 """
 from __future__ import annotations
 
+import logging
 import io
+import uuid
 from datetime import datetime
 from typing import Optional
 
@@ -28,13 +30,16 @@ from config import settings
 from database import get_db, random_id
 from dependencies.auth import get_current_user, require_feature
 from dependencies.limits import ai_guard, upload_guard
+from dependencies.security_headers import content_disposition
 from models.text_limits import JobText
 from services.resume_parser import parse_resume
-from services.storage import get_storage
+from services.storage import file_ext, get_storage
 from services.file_generator import generate_docx
 from services.audit import log_audit
 from services.tier_config_service import get_limit as _get_limit
 from services.usage_service import charge_estimate
+
+logger = logging.getLogger("cvtailora")
 
 router = APIRouter()
 
@@ -92,7 +97,8 @@ async def upload_resume(
     try:
         parsed = parse_resume(file_bytes, file.filename)
     except Exception as exc:
-        raise HTTPException(422, f"Could not parse file: {exc}")
+        logger.warning("[resume_library] Could not parse file: %s", exc)
+        raise HTTPException(422, "Could not parse the file. Please check it and try again.")
 
     content_type = (
         "application/pdf"
@@ -102,7 +108,7 @@ async def upload_resume(
     storage_key = None
     try:
         storage = get_storage()
-        key = f"resume-library/{user['_id']}/{file.filename}"
+        key = f"resume-library/{user['_id']}/{uuid.uuid4().hex}{file_ext(file.filename)}"
         await storage.save(key, file_bytes, content_type)
         storage_key = key
     except Exception:
@@ -293,13 +299,11 @@ async def create_session_from_library(
             "raw_text": resume_text,
             "filename": doc.get("file_name") or "library-resume",
         },
-        "resume_file_key": doc.get("file_key"),
         "upload_instructions": "",
         "user_profile": user_profile_data,
         "job_description": body.job_description or None,
         "selected_template_id": None,
         "sample_cv_text": None,
-        "sample_cv_file_key": None,
         "locked_facts": [],
         "generated_resume": None,
         "output_files": {"docx_file_id": None, "pdf_file_id": None},
@@ -375,7 +379,7 @@ async def download_resume(resume_id: str, user: dict = Depends(get_current_user)
         return StreamingResponse(
             io.BytesIO(file_bytes),
             media_type=doc.get("content_type") or "application/octet-stream",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            headers={"Content-Disposition": content_disposition("attachment", filename)},
         )
 
     if doc["type"] == "tailored" and doc.get("resume_data"):
@@ -383,7 +387,8 @@ async def download_resume(resume_id: str, user: dict = Depends(get_current_user)
             # Pass empty string — falls back to generate_clean_docx (no template)
             docx_bytes = generate_docx(doc["resume_data"], "")
         except Exception as exc:
-            raise HTTPException(500, f"Failed to generate DOCX: {exc}")
+            logger.warning("[resume_library] Failed to generate DOCX: %s", exc)
+            raise HTTPException(500, "Failed to generate DOCX. Please try again.")
 
         safe_name = (
             doc.get("name", "resume")
@@ -394,7 +399,7 @@ async def download_resume(resume_id: str, user: dict = Depends(get_current_user)
         return StreamingResponse(
             io.BytesIO(docx_bytes),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f'attachment; filename="{safe_name}.docx"'},
+            headers={"Content-Disposition": content_disposition("attachment", f"{safe_name}.docx")},
         )
 
     raise HTTPException(400, "Resume has no downloadable content.")

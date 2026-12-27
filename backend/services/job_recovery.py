@@ -130,10 +130,22 @@ async def resume_orphans() -> int:
     return resumed
 
 
+async def purge_expired_exports() -> None:
+    """Delete the contents of exported CVs older than a day. The TTL index removes
+    only GridFS's file entries, which would leave the documents themselves behind."""
+    # 25 h: one hour past the TTL, so a file that is still downloadable is never cut.
+    cutoff = ObjectId.from_datetime(datetime.utcnow() - timedelta(hours=25))
+    try:
+        await get_db()["fs.chunks"].delete_many({"_id": {"$lt": cutoff}})
+    except Exception as exc:
+        logger.warning("[export-purge] failed (will retry next sweep): %s", exc)
+
+
 async def _sweep_loop() -> None:
     while True:
         await asyncio.sleep(SWEEP_INTERVAL_S)
         await resume_orphans()
+        await purge_expired_exports()
 
 
 def start_recovery(loop_forever: bool = True) -> None:

@@ -146,7 +146,6 @@ async def _cv_check_body(db, key: str, text_hash: str, raw_text: str,
             "overall_score": result.get("overall_score", 0),
             "file_ext":      file_ext,
             "result":        result,      # full JSON result for permalink page
-            "raw_text":      raw_text,    # stored so profile can be re-extracted later
             "extracted_profile": extracted_profile,
             "categories": [
                 {"key": c.get("key"), "score": c.get("score", 0), "status": c.get("status")}

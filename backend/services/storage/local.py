@@ -32,7 +32,7 @@ class LocalStorageBackend(BaseStorage):
         prevents path-traversal attacks via crafted key values.
         """
         path = (self._root / key).resolve()
-        if not str(path).startswith(str(self._root)):
+        if not path.is_relative_to(self._root):
             raise ValueError(f"Storage key escapes root directory: {key!r}")
         return path
 

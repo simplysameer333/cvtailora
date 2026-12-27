@@ -22,6 +22,12 @@ from functools import lru_cache
 from .base import BaseStorage
 
 
+def file_ext(filename: str | None) -> str:
+    """Stored names use only this, never the uploader's text: a name such as
+    ../<other user>/cv.pdf would otherwise reach another user's folder."""
+    return ".pdf" if (filename or "").lower().endswith(".pdf") else ".docx"
+
+
 @lru_cache(maxsize=1)
 def get_storage() -> BaseStorage:
     """Return the configured storage backend (singleton per process)."""

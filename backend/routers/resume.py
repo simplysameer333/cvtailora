@@ -7,14 +7,8 @@ Handles two upload endpoints:
 Both endpoints:
   1. Validate file type and size
   2. Parse raw text via resume_parser (pdfplumber / python-docx)
-  3. Persist the original file bytes via the configured storage backend
-     (local filesystem or S3 — controlled by STORAGE_BACKEND in .env)
-  4. Record the storage key in the session document so the file can be
-     retrieved or deleted later
-
-Storage keys follow the convention:
-    resumes/<session_id>/<original_filename>
-    samples/<session_id>/<original_filename>
+  3. Store the text in the session, which expires after 24 h. The original
+     file is not kept.
 """
 import asyncio
 import hashlib
@@ -28,7 +22,6 @@ from dependencies.auth import get_optional_user, require_session_access
 from dependencies.limits import ai_guard, upload_guard
 from models.text_limits import MAX_NOTE_CHARS, MAX_RESUME_CHARS
 from services.resume_parser import parse_resume
-from services.storage import get_storage
 from services.resume_checker_service import extract_contact_regex
 from services import cv_check_flow
 from services import generation_jobs as gen_jobs
@@ -43,11 +36,6 @@ ACCEPTED_TYPES = {
 }
 
 
-def _content_type(filename: str) -> str:
-    return "application/pdf" if filename.lower().endswith(".pdf") else \
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-
-
 async def _validate_and_parse(
     file: UploadFile, *, label: str = "resume", require_text: bool = False
 ) -> tuple[dict, bytes]:
@@ -60,7 +48,7 @@ async def _validate_and_parse(
     try:
         parsed = parse_resume(file_bytes, file.filename)
     except Exception as exc:
-        raise HTTPException(422, f"Failed to parse {label}: {exc}")
+        raise HTTPException(422, f"Failed to parse {label}. Please check the file and try again.")
     if len(parsed.get("raw_text", "")) > MAX_RESUME_CHARS:
         raise HTTPException(422, "This file has far more text than a CV. Please upload a shorter version.")
     if require_text and not parsed.get("raw_text", "").strip():
@@ -92,12 +80,10 @@ async def upload_resume(
         )
 
     parsed: dict = {"raw_text": "", "filename": ""}
-    storage_key: str | None = None
-    file_bytes: bytes | None = None
 
     # ── Parse resume file ──────────────────────────────────────────────────────
     if has_file:
-        parsed, file_bytes = await _validate_and_parse(file)
+        parsed, _ = await _validate_and_parse(file)
 
     # ── Merge LinkedIn text ────────────────────────────────────────────────────
     # Resume takes precedence; LinkedIn is appended as supplementary context.
@@ -119,32 +105,17 @@ async def upload_resume(
         "user_id": user["_id"] if user else None,
         "created_at": datetime.utcnow(),
         "resume_parsed": parsed,
-        "resume_file_key": None,
         "upload_instructions": instructions.strip(),
         "linkedin_imported": has_linkedin,
         "user_profile": None,
         "job_description": None,
         "selected_template_id": None,
         "sample_cv_text": None,
-        "sample_cv_file_key": None,
         "locked_facts": [],
         "generated_resume": None,
         "output_files": {"docx_file_id": None, "pdf_file_id": None},
     })
     session_id = str(result.inserted_id)
-
-    # ── Persist original file (non-fatal) ──────────────────────────────────────
-    if has_file and file_bytes:
-        storage_key = f"resumes/{session_id}/{file.filename}"
-        try:
-            storage = get_storage()
-            await storage.save(storage_key, file_bytes, _content_type(file.filename))
-            await db.sessions.update_one(
-                {"_id": ObjectId(session_id)},
-                {"$set": {"resume_file_key": storage_key}},
-            )
-        except Exception as exc:
-            logger.warning("Failed to persist resume file to storage: %s", exc)
 
     return {"session_id": session_id, "parsed": parsed}
 
@@ -161,33 +132,22 @@ async def upload_sample_cv(
     when writing the tailored resume. Content is never copied — only layout
     and organisation are used as guidance.
 
-    The original file is stored via the configured storage backend.
     """
     from services.tier_config_service import has_feature as _hf
     if not _hf((user or {}).get("tier", "free"), "sample_cv"):
         raise HTTPException(403, "Sample CV reference is not available on your plan. Visit /settings/plan to upgrade.")
 
-    parsed, file_bytes = await _validate_and_parse(file, label="sample CV")
+    parsed, _ = await _validate_and_parse(file, label="sample CV")
 
     db = get_db()
     result = await db.sessions.find_one({"_id": ObjectId(session_id)}, {"_id": 1})
     if not result:
         raise HTTPException(404, "Session not found.")
 
-    # Persist original file.
-    storage_key = f"samples/{session_id}/{file.filename}"
-    try:
-        storage = get_storage()
-        await storage.save(storage_key, file_bytes, _content_type(file.filename))
-    except Exception as exc:
-        logger.warning("Failed to persist sample CV to storage: %s", exc)
-        storage_key = None
-
     await db.sessions.update_one(
         {"_id": ObjectId(session_id)},
         {"$set": {
             "sample_cv_text": parsed["raw_text"],
-            "sample_cv_file_key": storage_key,
         }},
     )
 

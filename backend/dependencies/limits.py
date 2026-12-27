@@ -1,10 +1,9 @@
 """Route guards that bound AI spend and abuse."""
 from __future__ import annotations
 
-import os
-
 from fastapi import Depends, HTTPException, Request
 
+from config import is_deployed
 from database import get_db
 from dependencies.auth import get_optional_user
 from services import rate_limit as rl
@@ -14,7 +13,7 @@ from services.usage_service import check_budget
 def client_ip(request: Request) -> str:
     """Caller's address. X-Real-IP is set by Railway's edge; anywhere else a
     client could forge it, so the socket address is used instead."""
-    if os.getenv("RAILWAY_ENVIRONMENT"):
+    if is_deployed():
         real_ip = request.headers.get("x-real-ip")
         if real_ip:
             return real_ip
@@ -54,15 +53,17 @@ async def signup_guard(request: Request) -> None:
                      "Too many sign-ups from this network — please try again later.")
 
 
-# Failed logins are counted per account, not per address: NextAuth calls the API
-# from the frontend server, so every user's login arrives from the same address.
+# Counted per account, not per address: NextAuth calls the API from the frontend
+# server, so every user's login arrives from the same address.
 _LOGIN_WINDOW_S = 15 * 60
 
 
-async def check_login_allowed(db, email: str) -> None:
-    if await rl.count(db, f"login:{email.lower()}", _LOGIN_WINDOW_S) >= (await rl.limits(db))["login_failures_per_15min"]:
-        raise HTTPException(429, "Too many failed sign-in attempts. Please wait 15 minutes and try again.")
+async def login_guard(db, email: str) -> None:
+    """Counts the attempt BEFORE the password is checked, so a parallel burst of
+    guesses can't slip through together. A successful login clears the count."""
+    await rl.enforce(db, f"login:{email.lower()}", _LOGIN_WINDOW_S, (await rl.limits(db))["login_failures_per_15min"],
+                     "Too many failed sign-in attempts. Please wait 15 minutes and try again.")
 
 
-async def record_login_failure(db, email: str) -> None:
-    await rl.record(db, f"login:{email.lower()}", _LOGIN_WINDOW_S)
+async def clear_login_attempts(db, email: str) -> None:
+    await rl.clear(db, f"login:{email.lower()}", _LOGIN_WINDOW_S)

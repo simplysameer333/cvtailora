@@ -10,7 +10,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jwt import PyJWTError
 
 from config import settings
-from services.auth_service import decode_access_token, get_user_by_id
+from services.auth_service import ACCESS_TTL_S, decode_access_token, get_user_by_id
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -63,6 +63,8 @@ async def get_current_user(
     user = await get_user_by_id(user_id)
     if not user or not user.get("is_active", True):
         raise HTTPException(401, "User not found.")
+    if payload["exp"] - ACCESS_TTL_S < user.get("sessions_valid_from", 0):
+        raise HTTPException(401, "Please sign in again.")
     return user
 
 

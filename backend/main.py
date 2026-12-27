@@ -9,7 +9,9 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from contextlib import asynccontextmanager
 
-from config import settings
+from config import check_production_safety, is_deployed, settings
+from dependencies.body_limit import BodyLimitMiddleware
+from dependencies.security_headers import add_security_headers
 from database import connect_db, disconnect_db
 from routers import (
     resume, profile, job_description, generate, export,
@@ -51,27 +53,8 @@ _configure_langsmith()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    check_production_safety()
     await connect_db()
-
-    # Safety guard: DEV_BYPASS_AUTH disables ALL authentication. It must never be on
-    # in a deployed environment. Detect Railway (or any non-local host) and shout.
-    if settings.dev_bypass_auth:
-        import os
-        deployed = bool(
-            os.getenv("RAILWAY_ENVIRONMENT") or os.getenv("RAILWAY_PROJECT_ID")
-            or os.getenv("RAILWAY_SERVICE_ID") or os.getenv("RAILWAY_STATIC_URL")
-        )
-        if deployed:
-            logger.error(
-                "=" * 78 + "\n"
-                "  SECURITY: DEV_BYPASS_AUTH=true on a DEPLOYED (Railway) environment.\n"
-                "  ALL authentication is disabled. The frontend must also be in dev-bypass,\n"
-                "  and any 'Bearer dev-*' token is accepted. Set DEV_BYPASS_AUTH=false in\n"
-                "  production (and NEXT_PUBLIC_DEV_BYPASS_AUTH=false on the frontend).\n"
-                + "=" * 78
-            )
-        else:
-            logger.warning("DEV_BYPASS_AUTH=true (local dev) — authentication is bypassed.")
 
     from database import get_db
     from services.profession_service import seed_professions
@@ -93,7 +76,12 @@ async def lifespan(app: FastAPI):
     await disconnect_db()
 
 
-app = FastAPI(title="CVTailora API", version="1.1.0", lifespan=lifespan)
+# The API reference is a map for attackers; publish it in development only.
+app = FastAPI(title="CVTailora API", version="1.1.0", lifespan=lifespan,
+              openapi_url=None if is_deployed() else "/openapi.json")
+
+app.add_middleware(BodyLimitMiddleware)
+app.middleware("http")(add_security_headers)
 
 app.add_middleware(
     CORSMiddleware,

@@ -7,6 +7,7 @@ GET  /api/auth/me        — returns current user (requires Bearer token)
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,7 +17,7 @@ from pydantic import BaseModel, EmailStr
 from config import settings
 from database import get_db
 from dependencies.auth import get_current_user
-from dependencies.limits import check_login_allowed, record_login_failure, signup_guard
+from dependencies.limits import clear_login_attempts, login_guard, signup_guard
 from services.auth_service import (
     create_access_token,
     create_user,
@@ -64,13 +65,13 @@ async def register(body: RegisterBody):
 @router.post("/auth/login")
 async def login(body: LoginBody):
     db = get_db()
-    await check_login_allowed(db, body.email)
+    await login_guard(db, body.email)
     user = await get_user_by_email(body.email)
     if not user or not user.get("hashed_password") or not verify_password(body.password, user["hashed_password"]):
-        await record_login_failure(db, body.email)
         raise HTTPException(401, "Invalid email or password.")
     if not user.get("is_active", True):
         raise HTTPException(403, "Account is disabled.")
+    await clear_login_attempts(db, body.email)
     token = create_access_token(str(user["_id"]), user["email"], user["tier"], bool(user.get("is_superadmin")))
     return {"access_token": token, "user": serialize_user(user)}
 
@@ -105,10 +106,12 @@ async def sync_oauth_user(body: OAuthSyncBody):
     if not user:
         user = await db.users.find_one({"email": email})
         if user:
-            await db.users.update_one(
-                {"_id": user["_id"]},
-                {"$set": {"google_id": google_id, "updated_at": datetime.utcnow()}},
-            )
+            updates = {"google_id": google_id, "updated_at": datetime.utcnow()}
+            if user.get("hashed_password"):
+                # Sign-up never proved who owns this address, but Google just did. Whoever
+                # set the password may have been squatting on it, so lock them out.
+                updates |= {"hashed_password": None, "sessions_valid_from": int(time.time())}
+            await db.users.update_one({"_id": user["_id"]}, {"$set": updates})
             user = await db.users.find_one({"_id": user["_id"]})
 
     if not user:

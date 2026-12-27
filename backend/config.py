@@ -3,6 +3,8 @@
 All tunable behaviour — model names, cost controls, feature flags — lives here.
 Change a value in .env; no code changes required.
 """
+import os
+
 from pydantic_settings import BaseSettings
 
 
@@ -136,3 +138,19 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def is_deployed() -> bool:
+    """True on Railway, which sets these variables on every service."""
+    return any(os.getenv(v) for v in ("RAILWAY_ENVIRONMENT", "RAILWAY_PROJECT_ID", "RAILWAY_SERVICE_ID"))
+
+
+def check_production_safety() -> None:
+    """Refuse to serve the internet with authentication effectively switched off."""
+    if not is_deployed():
+        return
+    if settings.dev_bypass_auth:
+        raise RuntimeError("DEV_BYPASS_AUTH=true disables all authentication; set it to false")
+    # 16: below this a signing key can be brute-forced offline from any one token.
+    if settings.jwt_secret == Settings.model_fields["jwt_secret"].default or len(settings.jwt_secret) < 16:
+        raise RuntimeError("JWT_SECRET is missing, default or too short; set a random 32+ character value")

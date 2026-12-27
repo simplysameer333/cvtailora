@@ -9,6 +9,7 @@ POST   /api/jobs/alerts/send-test     — send a sample digest email for format 
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import Optional
 
@@ -19,6 +20,8 @@ from pydantic import BaseModel
 from database import get_db
 from dependencies.auth import get_current_user, require_feature, require_superadmin
 from services.audit import log_audit
+
+logger = logging.getLogger("cvtailora")
 
 router = APIRouter()
 
@@ -200,7 +203,8 @@ async def send_test_alert_email(body: SendTestEmailBody, _: dict = Depends(requi
                 alert_name=alert_doc["name"],
             )
         except RuntimeError as exc:
-            raise HTTPException(502, f"Brevo send failed: {exc}")
+            logger.warning("[job_alerts] Brevo send failed: %s", exc)
+            raise HTTPException(502, "Brevo send failed. Please try again.")
         return {
             "sent": True,
             "to": body.email,
@@ -221,7 +225,8 @@ async def send_test_alert_email(body: SendTestEmailBody, _: dict = Depends(requi
             jobs=jobs,
         )
     except RuntimeError as exc:
-        raise HTTPException(502, f"Brevo send failed: {exc}")
+        logger.warning("[job_alerts] Brevo send failed: %s", exc)
+        raise HTTPException(502, "Brevo send failed. Please try again.")
 
     return {
         "sent": True,

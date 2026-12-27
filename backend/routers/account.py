@@ -7,6 +7,7 @@ POST /api/sessions/from-profile      — create a builder session pre-loaded fro
 """
 from __future__ import annotations
 
+import logging
 from datetime import datetime
 from typing import List
 
@@ -22,9 +23,11 @@ from dependencies.limits import ai_guard, upload_guard
 from models.text_limits import JobText
 from services.usage_service import charge_estimate
 from services.resume_parser import parse_resume
-from services.storage import get_storage
+from services.storage import file_ext, get_storage
 from services.audit import log_audit
 from services.profile_prefill_service import prefill_full_profile
+
+logger = logging.getLogger("cvtailora")
 
 router = APIRouter()
 
@@ -155,7 +158,8 @@ async def upload_profile_resume(
     try:
         parsed = parse_resume(file_bytes, file.filename)
     except Exception as exc:
-        raise HTTPException(422, f"Failed to parse resume: {exc}")
+        logger.warning("[account] Failed to parse resume: %s", exc)
+        raise HTTPException(422, "Failed to parse resume. Please check the file and try again.")
 
     resume_text = parsed.get("raw_text", "")
     try:
@@ -168,7 +172,7 @@ async def upload_profile_resume(
     storage_key = None
     try:
         storage = get_storage()
-        key = f"profile-resumes/{user['_id']}/{file.filename}"
+        key = f"profile-resumes/{user['_id']}/resume{file_ext(file.filename)}"
         content_type = (
             "application/pdf" if file.filename.lower().endswith(".pdf")
             else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -221,7 +225,6 @@ async def session_from_profile(
         "user_id": user["_id"],
         "created_at": datetime.utcnow(),
         "resume_parsed": {"raw_text": profile["resume_text"], "filename": "profile-resume"},
-        "resume_file_key": profile.get("resume_file_key"),
         "upload_instructions": "",
         "user_profile": {
             "full_name": profile.get("full_name", ""),
@@ -237,7 +240,6 @@ async def session_from_profile(
         "job_description": body.job_description,
         "selected_template_id": None,
         "sample_cv_text": None,
-        "sample_cv_file_key": None,
         "locked_facts": [],
         "generated_resume": None,
         "output_files": {"docx_file_id": None, "pdf_file_id": None},

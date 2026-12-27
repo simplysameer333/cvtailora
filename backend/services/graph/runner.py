@@ -159,7 +159,7 @@ async def run_graph(
             except Exception as exc:
                 node.status = "failed"
                 node.finished_at = _now_iso()
-                node.detail["error"] = str(exc)
+                node.detail["error"] = type(exc).__name__   # shown to users; the log has the message
                 logger.warning("[graph] node %s failed: %s", spec.id, exc)
                 if on_update:
                     await on_update(run)

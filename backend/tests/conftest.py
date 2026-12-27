@@ -26,7 +26,30 @@ class FakeCollection:
 
     @staticmethod
     def _match(doc, query):
-        return all(doc.get(k) == v for k, v in query.items())
+        def ok(value, want):
+            if isinstance(want, dict) and "$in" in want:
+                return value in want["$in"]
+            return value == want
+        return all(ok(doc.get(k), v) for k, v in query.items())
+
+    def find(self, query=None, *_a, **_k):
+        docs = [dict(d) for d in self.docs if self._match(d, query or {})]
+
+        async def to_list(_n=None):
+            return docs
+        return SimpleNamespace(to_list=to_list)
+
+    async def delete_many(self, query):
+        before = len(self.docs)
+        self.docs[:] = [d for d in self.docs if not self._match(d, query)]
+        return SimpleNamespace(deleted_count=before - len(self.docs))
+
+    async def delete_one(self, query):
+        for i, d in enumerate(self.docs):
+            if self._match(d, query):
+                del self.docs[i]
+                return SimpleNamespace(deleted_count=1)
+        return SimpleNamespace(deleted_count=0)
 
     async def find_one(self, query=None, *_a, **_k):
         return next((dict(d) for d in self.docs if self._match(d, query or {})), None)

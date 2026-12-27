@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
+from pymongo import ReturnDocument
 
 from services.system_config_service import get_system_config
 
@@ -22,18 +23,17 @@ async def limits(db) -> dict:
     return (await get_system_config(db))["rate_limits"]
 
 
-async def count(db, bucket: str, window_s: int) -> int:
-    """Hits already recorded in the current window."""
-    doc = await db.rate_limits.find_one({"_id": _window(bucket, window_s)[0]})
-    return (doc or {}).get("hits", 0)
-
-
 async def record(db, bucket: str, window_s: int) -> int:
     """Record one hit; returns the total for the current window."""
     key, expires = _window(bucket, window_s)
-    await db.rate_limits.update_one(
-        {"_id": key}, {"$inc": {"hits": 1}, "$set": {"expires_at": expires}}, upsert=True)
-    return await count(db, bucket, window_s)
+    doc = await db.rate_limits.find_one_and_update(
+        {"_id": key}, {"$inc": {"hits": 1}, "$set": {"expires_at": expires}},
+        upsert=True, return_document=ReturnDocument.AFTER)
+    return doc["hits"]
+
+
+async def clear(db, bucket: str, window_s: int) -> None:
+    await db.rate_limits.delete_one({"_id": _window(bucket, window_s)[0]})
 
 
 async def enforce(db, bucket: str, window_s: int, maximum: int, message: str) -> None:
