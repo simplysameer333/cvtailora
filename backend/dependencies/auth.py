@@ -6,7 +6,7 @@ from typing import Callable
 
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError
+from jwt import PyJWTError
 
 from config import settings
 from services.auth_service import decode_access_token, get_user_by_id
@@ -56,7 +56,7 @@ async def get_current_user(
     try:
         payload = decode_access_token(token)
         user_id: str = payload["sub"]
-    except (JWTError, KeyError):
+    except (PyJWTError, KeyError):
         raise HTTPException(401, "Invalid or expired token.")
 
     user = await get_user_by_id(user_id)

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from typing import Optional
 from database import get_db
+from dependencies.auth import require_superadmin
 from services.profession_service import (
     get_all_professions,
     get_profession_by_slug,
@@ -10,7 +11,8 @@ from services.profession_service import (
     delete_profession,
 )
 
-router = APIRouter()
+# Profession configs are LLM instructions — admin only, reads included.
+router = APIRouter(dependencies=[Depends(require_superadmin)])
 
 
 class ProfessionBody(BaseModel):

@@ -6,14 +6,12 @@ import toast from "react-hot-toast";
 import { FiUser, FiMail, FiLock, FiEye, FiEyeOff } from "react-icons/fi";
 import api from "@/lib/api";
 import { signIn } from "next-auth/react";
-import PricingTiers, { type Tier } from "@/components/PricingTiers";
 
 const DEV = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === "true";
 const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [tier, setTier] = useState<Tier>("free");
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -39,7 +37,6 @@ export default function RegisterPage() {
         email: form.email,
         name: form.name.trim(),
         password: form.password,
-        tier,
       });
       const res = await signIn("credentials", {
         email: form.email,
@@ -61,17 +58,14 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="w-full max-w-4xl">
+    <div className="w-full max-w-xl">
       <div className="flex flex-col gap-6">
 
         {/* Header */}
         <div className="text-center">
           <h1 className="text-2xl font-bold text-slate-900">Create your account</h1>
-          <p className="text-sm text-slate-500 mt-1">Choose a plan — you can change it later</p>
+          <p className="text-sm text-slate-500 mt-1">Every new account starts on the Free plan</p>
         </div>
-
-        {/* Tier cards */}
-        <PricingTiers selectedTier={tier} onSelect={setTier} />
 
         {/* Registration form */}
         <div className="card flex flex-col gap-5">
@@ -173,7 +167,7 @@ export default function RegisterPage() {
             </div>
 
             <button type="submit" disabled={loading} className="btn-primary w-full justify-center mt-1">
-              {loading ? "Creating account…" : `Create ${tier.charAt(0).toUpperCase() + tier.slice(1)} account`}
+              {loading ? "Creating account…" : "Create account"}
             </button>
           </form>
 

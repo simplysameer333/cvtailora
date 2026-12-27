@@ -52,10 +52,8 @@ export const authOptions: NextAuthOptions = {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              email: user.email,
-              name: user.name,
-              google_id: account.providerAccountId,
-              provider: "google",
+              // Signed by Google; the backend verifies it and trusts nothing else.
+              id_token: account.id_token,
             }),
           });
           if (!res.ok) return false;

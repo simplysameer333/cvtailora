@@ -1,7 +1,8 @@
 # Reads secrets from local .env files and pushes to Railway via HTTPS.
 # Values are never printed — only OK/ERR status per variable.
 
-$RAILWAY_TOKEN = "3ba4a93d-e154-4232-8150-c380acbfde97"
+$RAILWAY_TOKEN = $env:RAILWAY_TOKEN
+if (-not $RAILWAY_TOKEN) { throw "Set the RAILWAY_TOKEN environment variable first." }
 $PROJECT_ID    = "f325a474-d593-4abd-9e33-1e943c6c4dca"
 $ENV_ID        = "a4956ed2-080b-4214-9de9-9d699974796e"
 $BACKEND_ID    = "50f1b968-b058-495d-b27d-bb1ba0003055"

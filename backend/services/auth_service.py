@@ -1,11 +1,12 @@
 """Auth utilities: JWT, password hashing, user CRUD."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+import asyncio
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+import jwt
 from bson import ObjectId
-from jose import jwt
 from passlib.context import CryptContext
 
 from config import settings
@@ -24,7 +25,7 @@ def verify_password(plain: str, hashed: str) -> bool:
 
 
 def create_access_token(user_id: str, email: str, tier: str, is_superadmin: bool = False) -> str:
-    exp = datetime.utcnow() + timedelta(hours=_ACCESS_TTL_H)
+    exp = datetime.now(timezone.utc) + timedelta(hours=_ACCESS_TTL_H)
     return jwt.encode(
         {"sub": user_id, "email": email, "tier": tier, "is_superadmin": is_superadmin, "exp": exp},
         settings.jwt_secret,
@@ -33,8 +34,30 @@ def create_access_token(user_id: str, email: str, tier: str, is_superadmin: bool
 
 
 def decode_access_token(token: str) -> dict:
-    """Raises jose.JWTError if invalid or expired."""
+    """Raises jwt.PyJWTError if invalid or expired."""
     return jwt.decode(token, settings.jwt_secret, algorithms=[settings.jwt_algorithm])
+
+
+# Google's public signing keys; PyJWKClient caches them between calls.
+_google_keys = jwt.PyJWKClient("https://www.googleapis.com/oauth2/v3/certs")
+
+
+async def verify_google_id_token(id_token: str) -> dict:
+    """Return the claims of a genuine Google ID token issued to THIS app.
+
+    Raises jwt.PyJWTError when the signature, audience, issuer or expiry is
+    wrong, or when Google has not verified the email address.
+    """
+    # Key lookup is a blocking HTTP call on a cache miss — keep it off the loop.
+    key = await asyncio.to_thread(_google_keys.get_signing_key_from_jwt, id_token)
+    claims = jwt.decode(
+        id_token, key.key, algorithms=["RS256"], audience=settings.google_client_id,
+        issuer=["https://accounts.google.com", "accounts.google.com"],
+        options={"require": ["exp", "aud", "iss", "sub", "email"]},
+    )
+    if claims.get("email_verified") is not True:
+        raise jwt.InvalidTokenError("Google email address is not verified")
+    return claims
 
 
 async def get_user_by_email(email: str) -> Optional[dict]:

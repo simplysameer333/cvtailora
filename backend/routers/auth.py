@@ -10,8 +10,10 @@ from __future__ import annotations
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
+from jwt import PyJWKClientConnectionError, PyJWTError
 from pydantic import BaseModel, EmailStr
 
+from config import settings
 from dependencies.auth import get_current_user
 from services.auth_service import (
     create_access_token,
@@ -19,6 +21,7 @@ from services.auth_service import (
     get_user_by_email,
     hash_password,
     serialize_user,
+    verify_google_id_token,
     verify_password,
 )
 
@@ -31,7 +34,6 @@ class RegisterBody(BaseModel):
     email: EmailStr
     name: str
     password: str
-    tier: str = "free"
 
 
 class LoginBody(BaseModel):
@@ -40,10 +42,7 @@ class LoginBody(BaseModel):
 
 
 class OAuthSyncBody(BaseModel):
-    email: str
-    name: str
-    google_id: str
-    provider: str = "google"
+    id_token: str
 
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
@@ -54,10 +53,8 @@ async def register(body: RegisterBody):
         raise HTTPException(400, "Password must be at least 8 characters.")
     if await get_user_by_email(body.email):
         raise HTTPException(409, "An account with this email already exists.")
-    tier = body.tier if body.tier in ("free", "plus", "pro") else "free"
-    user = await create_user(
-        body.email, body.name.strip(), hashed_password=hash_password(body.password), tier=tier
-    )
+    # New accounts are always Free — paid tiers are granted by an admin, never self-assigned.
+    user = await create_user(body.email, body.name.strip(), hashed_password=hash_password(body.password))
     token = create_access_token(str(user["_id"]), user["email"], user["tier"], bool(user.get("is_superadmin")))
     return {"access_token": token, "user": serialize_user(user)}
 
@@ -82,25 +79,42 @@ async def sync_oauth_user(body: OAuthSyncBody):
     Finds an existing account by google_id or email, links the google_id to
     an existing email/password account if one exists, or creates a brand-new
     account. Returns our own JWT so the client only manages one token.
+
+    Identity comes ONLY from the verified Google ID token — this endpoint is
+    public, so nothing else in the request may be trusted.
     """
     from database import get_db
 
+    if not settings.google_client_id:
+        # Without it the token audience can't be checked — refuse, never skip.
+        raise HTTPException(503, "Google sign-in is not configured.")
+    try:
+        claims = await verify_google_id_token(body.id_token)
+    except PyJWKClientConnectionError:
+        raise HTTPException(503, "Google sign-in is temporarily unavailable.")
+    except PyJWTError:
+        raise HTTPException(401, "Invalid Google sign-in.")
+    google_id = claims["sub"]
+    email = claims["email"].lower()
+
     db = get_db()
 
-    user = await db.users.find_one({"google_id": body.google_id})
+    user = await db.users.find_one({"google_id": google_id})
 
     if not user:
-        user = await db.users.find_one({"email": body.email.lower()})
+        user = await db.users.find_one({"email": email})
         if user:
             await db.users.update_one(
                 {"_id": user["_id"]},
-                {"$set": {"google_id": body.google_id, "updated_at": datetime.utcnow()}},
+                {"$set": {"google_id": google_id, "updated_at": datetime.utcnow()}},
             )
             user = await db.users.find_one({"_id": user["_id"]})
 
     if not user:
-        user = await create_user(body.email, body.name, google_id=body.google_id)
+        user = await create_user(email, claims.get("name") or email, google_id=google_id)
 
+    if not user.get("is_active", True):
+        raise HTTPException(403, "Account is disabled.")
     token = create_access_token(str(user["_id"]), user["email"], user["tier"], bool(user.get("is_superadmin")))
     return {"access_token": token, "user": serialize_user(user)}
 
