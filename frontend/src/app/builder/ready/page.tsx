@@ -33,7 +33,7 @@ function ResumeFrame({ html }: { html: string }) {
       <div style={{ width: Math.round(A4_W * SCALE), height: Math.round(FRAME_H * SCALE) }}>
         <iframe
           srcDoc={html}
-          sandbox="allow-same-origin allow-scripts"
+          sandbox="allow-scripts"
           scrolling="no"
           title="Your resume"
           style={{
@@ -55,7 +55,7 @@ function TemplateThumb({ html }: { html: string }) {
     <div className="rounded-md border border-slate-200 bg-white overflow-hidden shrink-0" style={{ width: THUMB_W, height: THUMB_H }}>
       <iframe
         srcDoc={html}
-        sandbox="allow-same-origin allow-scripts"
+        sandbox="allow-scripts"
         scrolling="no"
         title="Selected template"
         style={{

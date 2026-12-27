@@ -59,7 +59,7 @@ function CvPreviewFrame({ html, accentColor, scale = 0.34, heightFactor = 0.72, 
   const frameH = Math.round(A4_W * 1.414 * scale * heightFactor);
   return (
     <div style={{ height: frameH, width: Math.round(A4_W * scale), overflow: "hidden", position: "relative", background: "#fff", borderRadius: 8, border: "1px solid #e2e8f0", flexShrink: 0 }}>
-      <iframe srcDoc={srcDoc} sandbox="allow-same-origin allow-scripts" scrolling="no" title={title || "preview"}
+      <iframe srcDoc={srcDoc} sandbox="allow-scripts" scrolling="no" title={title || "preview"}
         style={{ position: "absolute", top: 0, left: 0, width: A4_W, height: Math.round(A4_W * 1.414),
           border: "none", transform: `scale(${scale})`, transformOrigin: "top left", pointerEvents: "none" }} />
     </div>

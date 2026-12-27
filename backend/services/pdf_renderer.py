@@ -17,11 +17,18 @@ Ops notes:
   the legacy generic PDF — export never breaks.
 - One shared browser process, lazily launched; per-render pages; a semaphore
   bounds concurrent renders (PDF printing is memory-hungry).
+
+Security: the HTML comes from the client, so it is hostile input rendered inside
+our network. Its scripts never run and every request it makes is refused;
+templates are self-contained, so neither is needed. The A4 pagination script the
+templates embed is replaced by our own copy, run from the server side.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+
+from services.cv_template_seed_data import PAGINATE_JS
 
 logger = logging.getLogger("cvtailora")
 
@@ -72,12 +79,17 @@ async def render_html_to_pdf(html: str) -> bytes:
 
     async with _semaphore:
         browser = await _get_browser()
-        page = await browser.new_page()
+        context = await browser.new_context(
+            java_script_enabled=False, service_workers="block", accept_downloads=False)
         try:
+            await context.route("**/*", lambda route: route.abort())
+            page = await context.new_page()
             await asyncio.wait_for(
                 page.set_content(html, wait_until="load"),
                 timeout=_RENDER_TIMEOUT_S,
             )
+            # Runs over DevTools, so it works although page scripts are disabled.
+            await asyncio.wait_for(page.evaluate(PAGINATE_JS), timeout=_RENDER_TIMEOUT_S)
             pdf = await asyncio.wait_for(
                 page.pdf(
                     format="A4",
@@ -89,4 +101,4 @@ async def render_html_to_pdf(html: str) -> bytes:
             )
             return pdf
         finally:
-            await page.close()
+            await context.close()

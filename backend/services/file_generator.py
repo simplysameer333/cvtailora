@@ -448,7 +448,7 @@ def generate_pdf(resume_data: dict, bold_keywords: list[str] | None = None) -> b
         return HRFlowable(width="100%", thickness=0.5, color=_RULE, spaceAfter=3)
 
     def section_heading(title: str):
-        return [Paragraph(title.upper(), section_style), hr()]
+        return [Paragraph(_e(title.upper()), section_style), hr()]
 
     def _pdf_bullet_table(bullets: list[str]) -> Table:
         """Render bullets as a 2-column table: marker | text.

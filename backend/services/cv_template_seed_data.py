@@ -29,8 +29,7 @@ li::before { content: "•"; position: absolute; left: 2px; }
 """
 
 # Paginates content onto A4 pages so no block straddles a page boundary.
-_PAGINATE = """<script>
-(function(){
+PAGINATE_JS = """(function(){
   var PAGE = 1123; var TOP = 30;
   function topOf(el){ var t=0,e=el; while(e){ t+=e.offsetTop; e=e.offsetParent; } return t; }
   var nodes = document.querySelectorAll('li, .prose');
@@ -46,8 +45,8 @@ _PAGINATE = """<script>
       el.style.marginTop = (cur + push) + 'px';
     }
   }
-})();
-</script>"""
+})();"""
+_PAGINATE = f"<script>\n{PAGINATE_JS}\n</script>"
 
 _PAD = "32px 36px"
 _PAD_HEADER = "28px 36px 22px"
