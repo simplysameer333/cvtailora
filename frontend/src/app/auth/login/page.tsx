@@ -2,6 +2,7 @@
 import { Suspense } from "react";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { sitePath } from "@/lib/safeUrl";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import toast from "react-hot-toast";
@@ -13,7 +14,7 @@ const GOOGLE_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
 function LoginContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const callbackUrl = params.get("callbackUrl") ?? "/";
+  const callbackUrl = sitePath(params.get("callbackUrl"));
 
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);

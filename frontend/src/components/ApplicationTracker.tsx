@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/lib/useAuth";
 import { hasFeature } from "@/lib/config";
+import { webUrl } from "@/lib/safeUrl";
 import ApplicationStatusSelect, { STATUS_META } from "./ApplicationStatusSelect";
 
 /** Stat cards double as filters; "Total" plus the three cumulative stages. */
@@ -167,9 +168,9 @@ export default function ApplicationTracker({ onTailor }: { onTailor: (job: Job) 
               <div key={job.job_id} className="card flex flex-col sm:flex-row sm:items-center gap-3 py-3">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 min-w-0">
-                    {job.job_apply_link && job.job_apply_link !== "#" ? (
+                    {webUrl(job.job_apply_link) ? (
                       <a
-                        href={job.job_apply_link} target="_blank" rel="noopener noreferrer"
+                        href={webUrl(job.job_apply_link)} target="_blank" rel="noopener noreferrer"
                         className="font-semibold text-slate-900 text-sm truncate hover:text-brand-600 hover:underline"
                       >
                         {job.job_title}
@@ -201,9 +202,9 @@ export default function ApplicationTracker({ onTailor }: { onTailor: (job: Job) 
                   >
                     <FiZap className="w-4 h-4" />
                   </button>
-                  {job.job_apply_link && job.job_apply_link !== "#" && (
+                  {webUrl(job.job_apply_link) && (
                     <a
-                      href={job.job_apply_link} target="_blank" rel="noopener noreferrer"
+                      href={webUrl(job.job_apply_link)} target="_blank" rel="noopener noreferrer"
                       className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition"
                       title="Open listing"
                     >

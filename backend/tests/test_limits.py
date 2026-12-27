@@ -31,10 +31,9 @@ def set_limits(db, **values):
 
 
 def test_every_ai_route_is_guarded():
-    import main
+    from conftest import api_routes
     from dependencies.limits import ai_guard
-    guarded = {r.path for r in main.app.routes
-               if ai_guard in [d.call for d in getattr(getattr(r, "dependant", None), "dependencies", [])]}
+    guarded = {path for path, r in api_routes() if ai_guard in [d.call for d in r.dependant.dependencies]}
     assert guarded == AI_ROUTES
 
 

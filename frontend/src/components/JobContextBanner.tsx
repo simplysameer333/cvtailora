@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { FiBriefcase, FiExternalLink, FiX } from "react-icons/fi";
+import { webUrl } from "@/lib/safeUrl";
 
 interface TailorContext {
   title: string;
@@ -38,7 +39,7 @@ export default function JobContextBanner() {
   // This prevents any flash of empty space or border during SSR.
   if (!mounted || !ctx) return null;
 
-  const hasLink = ctx.apply_link && ctx.apply_link !== "#";
+  const hasLink = webUrl(ctx.apply_link);
 
   return (
     <div className="bg-brand-50 border-b border-brand-100">
@@ -48,7 +49,7 @@ export default function JobContextBanner() {
 
         {hasLink ? (
           <a
-            href={ctx.apply_link}
+            href={hasLink}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-1 text-xs font-semibold text-brand-700 hover:text-brand-900 hover:underline underline-offset-2 transition-colors truncate min-w-0"

@@ -11,6 +11,7 @@ import {
 import type { Job, JobAlert } from "@/lib/api";
 import JobMatchBadge from "@/components/JobMatchBadge";
 import { formatDateTimeUtc } from "@/lib/datetime";
+import { webUrl } from "@/lib/safeUrl";
 
 function timeAgo(iso?: string) {
   if (!iso) return null;
@@ -111,9 +112,9 @@ function JobCard({
       {/* Main info — title + employer */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
-          {job.job_apply_link && job.job_apply_link !== "#" ? (
+          {webUrl(job.job_apply_link) ? (
             <a
-              href={job.job_apply_link}
+              href={webUrl(job.job_apply_link)}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => onApply(job)}
@@ -182,7 +183,7 @@ function JobCard({
             </button>
           )}
 
-          {job.job_apply_link && job.job_apply_link !== "#" && (
+          {webUrl(job.job_apply_link) && (
             <button
               onClick={() => onApplyChoice(job)}
               className="btn-secondary text-xs px-3 py-1.5 gap-1.5"

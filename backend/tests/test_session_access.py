@@ -15,11 +15,11 @@ def _session(db, owner=None):
 
 
 def test_every_session_route_is_gated():
-    import main
+    from conftest import api_routes
     from dependencies.auth import require_session_access
     unprotected = [
-        f"{sorted(r.methods)} {r.path}" for r in main.app.routes
-        if "session_id" in inspect.signature(getattr(r, "endpoint", lambda: 0)).parameters
+        f"{sorted(r.methods)} {path}" for path, r in api_routes()
+        if "session_id" in inspect.signature(r.endpoint).parameters
         and require_session_access not in [d.call for d in r.dependant.dependencies]
     ]
     assert unprotected == []

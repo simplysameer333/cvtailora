@@ -1,9 +1,10 @@
-fastapi==0.111.0
-uvicorn[standard]==0.29.0
-python-multipart==0.0.9
-motor==3.4.0
-pymongo==4.7.2
-pdfplumber==0.11.0
+fastapi==0.169.0
+email-validator==2.4.0   # EmailStr; no longer installed by fastapi itself
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
+motor==3.7.1
+pymongo==4.20.3
+pdfplumber==0.11.11
 python-docx==1.1.2
 # LangChain (Anthropic SDK wrapper) — used by the remaining pipeline agents
 # (generator/job-analyzer/gap-filler) and the AI-tools services (cover letter,
@@ -11,17 +12,17 @@ python-docx==1.1.2
 # talks to OpenRouter via httpx directly and needs none of these.
 # Removed in the single-model / graph cutover: langgraph, langchain-openai,
 # langchain-google-genai.
-langsmith>=0.1.0           # LangSmith tracing + dataset SDK (optional; no-op if key absent)
-langchain-core==1.4.0
-langchain-anthropic==1.4.3
+langsmith==0.18.3          # LangSmith tracing + dataset SDK (optional; no-op if key absent)
+langchain-core==1.9.7
+langchain-anthropic==1.9.3
 reportlab==4.5.1
 playwright==1.61.0
-pypdfium2==5.8.0
-Pillow==11.2.1
+pypdfium2==5.16.1
+Pillow==13.0.0
 rapidocr-onnxruntime==1.2.3   # OCR fallback for scanned PDFs — pure pip, bundled models, no system deps
-python-dotenv==1.0.1
-pydantic==2.11.5
-pydantic-settings==2.7.1
+python-dotenv==1.2.5
+pydantic==2.14.4
+pydantic-settings==2.16.4
 aiofiles==23.2.1
 httpx==0.28.1
 # Storage backends

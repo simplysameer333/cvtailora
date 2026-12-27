@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FiCheckCircle, FiArrowRight, FiLock } from "react-icons/fi";
 import clsx from "clsx";
 import { getTemplateHtml } from "@/lib/templateHtml";
+import { paginate } from "@/lib/paginate";
 import MissingSectionsNotice from "@/components/MissingSectionsNotice";
 import {
   getCvTemplates, getCvScoreTemplates, cvTemplatesLoaded, loadCvTemplates,
@@ -519,13 +520,15 @@ export function TemplateSuggestions({ extractedProfile }: {
                 <div style={{ width: LARGE_W, height: scrollAreaH, position: "relative" }}>
                   <iframe
                     srcDoc={largeHtml}
-                    // allow-scripts enables the in-iframe pagination script (content is
-                    // our own, with all CV data HTML-escaped — no untrusted code runs).
-                    sandbox="allow-same-origin allow-scripts"
+                    // No allow-scripts: a CV opened from a shared link is someone else's
+                    // content. We paginate it from out here instead.
+                    sandbox="allow-same-origin"
                     scrolling="no"
                     title={`${selected.name} preview`}
                     onLoad={(e) => {
-                      const h = e.currentTarget.contentDocument?.body?.scrollHeight;
+                      const doc = e.currentTarget.contentDocument;
+                      if (doc) paginate(doc);
+                      const h = doc?.body?.scrollHeight;
                       if (h && h > 50) {
                         setNaturalHeights(prev =>
                           prev[selected.key] === h ? prev : { ...prev, [selected.key]: h });

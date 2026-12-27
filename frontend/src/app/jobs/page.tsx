@@ -31,6 +31,7 @@ import TagInput from "@/components/TagInput";
 import { JobCard, AlertCard, FreeSearchBanner } from "@/components/jobs/JobCards";
 import { JSEARCH_PAGE_SIZES, JSEARCH_DEFAULT_PAGE_SIZE, type JsearchPageSize } from "@/lib/config";
 import { getTierLimitDynamic } from "@/lib/tierConfig";
+import { webUrl } from "@/lib/safeUrl";
 
 const DEV = process.env.NEXT_PUBLIC_DEV_BYPASS_AUTH === "true";
 
@@ -305,7 +306,8 @@ export default function JobsPage() {
 
   function handleManualApply(job: Job) {
     handleApply(job);
-    window.open(job.job_apply_link, "_blank", "noopener,noreferrer");
+    const url = webUrl(job.job_apply_link);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
   }
 
   // ── Alert handlers ──────────────────────────────────────────────────────────

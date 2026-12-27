@@ -89,6 +89,17 @@ class FakeDB:
     __getattr__ = __getitem__
 
 
+def api_routes() -> list[tuple[str, object]]:
+    """(path, route) for every endpoint, including those inside included routers."""
+    from fastapi.routing import APIRoute, iter_route_contexts
+    import main
+    found = [(c.path, c.original_route) for c in iter_route_contexts(main.app.routes)
+             if isinstance(c.original_route, APIRoute)]
+    # Guard the guards: if this ever lists nothing, "all routes are protected" is vacuous.
+    assert len(found) > 100
+    return found
+
+
 @pytest.fixture
 def db(monkeypatch):
     import database
