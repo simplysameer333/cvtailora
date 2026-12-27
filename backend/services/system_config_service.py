@@ -40,6 +40,16 @@ DEFAULTS: dict = {
         "cio": ["chief", "information", "officer"],
         "md": ["managing", "director"],
     },
+    # Abuse limits (services/rate_limit.py). Guests are the only callers without
+    # a cost budget, so ai_guest_total_daily is the ceiling on what they can spend.
+    "rate_limits": {
+        "ai_guest_per_ip_daily": 10,     # one full builder flow is ~6 AI requests
+        "ai_guest_total_daily": 300,
+        "ai_user_per_minute": 20,
+        "uploads_per_ip_hourly": 30,
+        "signups_per_ip_hourly": 10,
+        "login_failures_per_15min": 10,
+    },
     # Global accent-colour palette offered as template colour variants when a
     # cv_templates doc has no per-template `accent_variants` list. DATA — the
     # UI and backend never hardcode colour choices.
@@ -61,7 +71,10 @@ async def get_system_config(db=None) -> dict:
     if not doc:
         await db.system_config.insert_one({"_id": _DOC_ID, **DEFAULTS})
         doc = {"_id": _DOC_ID, **DEFAULTS}
-    return {**DEFAULTS, **{k: v for k, v in doc.items() if k != "_id"}}
+    cfg = {**DEFAULTS, **{k: v for k, v in doc.items() if k != "_id"}}
+    # Merge per key so a stored partial/older doc still has every limit.
+    cfg["rate_limits"] = {**DEFAULTS["rate_limits"], **(cfg["rate_limits"] or {})}
+    return cfg
 
 
 def _validate_palette(value) -> list[str]:
@@ -85,6 +98,14 @@ def _validate_timezone(value) -> str:
     return tz
 
 
+def _validate_rate_limits(value: dict) -> dict:
+    """Known keys only, whole numbers >= 0 (0 blocks the action entirely)."""
+    for k, v in value.items():
+        if k not in DEFAULTS["rate_limits"] or type(v) is not int or v < 0:
+            raise ValueError(f"rate limit {k!r} must be a known key with a whole number >= 0")
+    return value
+
+
 async def update_system_config(patch: dict, db=None) -> dict:
     """Update recognised flags only; returns the full merged config."""
     db = db if db is not None else get_db()
@@ -92,6 +113,9 @@ async def update_system_config(patch: dict, db=None) -> dict:
                for k, v in patch.items() if k in DEFAULTS}
     if "template_accent_palette" in allowed:
         allowed["template_accent_palette"] = _validate_palette(allowed["template_accent_palette"])
+    if "rate_limits" in allowed:
+        current = (await get_system_config(db))["rate_limits"]
+        allowed["rate_limits"] = {**current, **_validate_rate_limits(allowed["rate_limits"])}
     if "display_timezone" in allowed:
         allowed["display_timezone"] = _validate_timezone(allowed["display_timezone"])
     if allowed:

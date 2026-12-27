@@ -27,11 +27,14 @@ from pydantic import BaseModel
 from config import settings
 from database import get_db, random_id
 from dependencies.auth import get_current_user, require_feature
+from dependencies.limits import ai_guard, upload_guard
+from models.text_limits import JobText
 from services.resume_parser import parse_resume
 from services.storage import get_storage
 from services.file_generator import generate_docx
 from services.audit import log_audit
 from services.tier_config_service import get_limit as _get_limit
+from services.usage_service import charge_estimate
 
 router = APIRouter()
 
@@ -70,7 +73,7 @@ async def list_resumes(user: dict = Depends(require_feature("resume_library"))):
 
 # ── Upload ────────────────────────────────────────────────────────────────────
 
-@router.post("/account/resumes/upload", status_code=201)
+@router.post("/account/resumes/upload", status_code=201, dependencies=[Depends(upload_guard)])
 async def upload_resume(
     file: UploadFile = File(...),
     name: str = Form(""),
@@ -197,7 +200,7 @@ async def _resume_text_with_selfheal(db, doc: dict) -> str:
 
 # ── Prefill account profile from a library resume ─────────────────────────────
 
-@router.post("/account/resumes/{resume_id}/prefill-profile")
+@router.post("/account/resumes/{resume_id}/prefill-profile", dependencies=[Depends(ai_guard)])
 async def prefill_profile_from_resume(
     resume_id: str,
     user: dict = Depends(get_current_user),
@@ -227,6 +230,7 @@ async def prefill_profile_from_resume(
     from services.profile_prefill_service import prefill_full_profile
     try:
         prefilled = await prefill_full_profile(resume_text)
+        await charge_estimate(db, user, "prefill_profile")
     except Exception:
         prefilled = {}  # best-effort, same as the upload path
     if not prefilled:
@@ -241,7 +245,7 @@ async def prefill_profile_from_resume(
 # ── Create builder session from library resume ───────────────────────────────
 
 class CreateSessionBody(BaseModel):
-    job_description: str = ""
+    job_description: JobText = ""
 
 
 @router.post("/account/resumes/{resume_id}/create-session", status_code=201)

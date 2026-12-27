@@ -2,16 +2,18 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException
 from bson import ObjectId
 from database import get_db
-from dependencies.auth import require_session_access
+from dependencies.auth import get_optional_user, require_session_access
+from dependencies.limits import ai_guard
 from models.session import UserProfile
 from services.profile_prefill_service import prefill_contact_fields
+from services.usage_service import charge_estimate
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
-@router.get("/profile/prefill", dependencies=[Depends(require_session_access)])
-async def prefill_profile(session_id: str):
+@router.get("/profile/prefill", dependencies=[Depends(require_session_access), Depends(ai_guard)])
+async def prefill_profile(session_id: str, user: dict | None = Depends(get_optional_user)):
     db = get_db()
     session = await db.sessions.find_one(
         {"_id": ObjectId(session_id)}, {"resume_parsed": 1, "user_profile": 1}
@@ -41,6 +43,7 @@ async def prefill_profile(session_id: str):
     data: dict = {}
     try:
         data = await prefill_contact_fields(raw_text)
+        await charge_estimate(db, user, "prefill_contact")
     except Exception as exc:
         logger.warning("[prefill] LLM extraction failed (%s) — falling back to regex.", exc)
 

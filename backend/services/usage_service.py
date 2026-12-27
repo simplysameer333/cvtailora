@@ -21,6 +21,14 @@ from fastapi import HTTPException
 from services.tier_config_service import get_limit
 
 _COLLECTION = "ai_usage"
+# Rough USD per run for the small single-purpose calls that don't report exact
+# usage — enough to make them count against the budget. Rounded up on purpose.
+_EST_COST_USD = {
+    "fit_score": 0.003, "skill_gaps": 0.003, "salary": 0.003,
+    "interview_prep": 0.025,     # 2 profilers + up to 3.2k output tokens (Haiku)
+    "prefill_contact": 0.02,     # Sonnet, 1k output tokens
+    "prefill_profile": 0.06,     # Sonnet, 3k output tokens
+}
 _RETAIN_DAYS = 45  # keep ~1.5 months so the active month always survives
 
 
@@ -112,3 +120,9 @@ async def increment_usage(db, user_id: str, calls: int, cost_usd: float) -> None
         },
         upsert=True,
     )
+
+
+async def charge_estimate(db, user: dict | None, feature: str) -> None:
+    """Charge a flat estimate for one small AI call. Guests have no budget."""
+    if user:
+        await increment_usage(db, str(user["_id"]), 1, _EST_COST_USD[feature])

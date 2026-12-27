@@ -3,12 +3,13 @@ from bson import ObjectId
 from pydantic import BaseModel
 from database import get_db
 from dependencies.auth import require_session_access
+from models.text_limits import JobText
 
 router = APIRouter()
 
 
 class JobDescriptionBody(BaseModel):
-    job_description: str
+    job_description: JobText
 
 
 @router.post("/job-description", dependencies=[Depends(require_session_access)])

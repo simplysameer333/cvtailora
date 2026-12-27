@@ -19,10 +19,12 @@ from typing import Optional
 from config import settings
 from database import get_db
 from dependencies.auth import get_optional_user, require_session_access
+from dependencies.limits import ai_guard
+from models.text_limits import MAX_NOTE_CHARS, NoteText
 from services.audit import log_audit
 from services.pipeline import generator, telemetry
 from services import generation_jobs as gen_jobs
-from services.usage_service import check_budget, increment_usage
+from services.usage_service import charge_estimate, increment_usage
 from services.generation_service import (
     run_full_generation,
     run_job_analysis,
@@ -36,11 +38,11 @@ logger = logging.getLogger("cvtailora")
 
 
 class GenerateBody(BaseModel):
-    section: Optional[str] = None
-    additional_instructions: Optional[str] = None
+    section: Optional[NoteText] = None
+    additional_instructions: Optional[NoteText] = None
 
 
-@router.post("/generate", dependencies=[Depends(require_session_access)])
+@router.post("/generate", dependencies=[Depends(require_session_access), Depends(ai_guard)])
 async def generate(
     session_id: str,
     body: GenerateBody = GenerateBody(),
@@ -91,11 +93,6 @@ async def generate(
 
     has_jd = bool(job_description.strip())
     user_tier = (user or {}).get("tier", "free")
-
-    # Fast-fail checks stay in the HTTP request (clear 4xx to the user);
-    # everything slow moves into the background job below.
-    if user:
-        await check_budget(db, user, user_tier)
 
     if body.section:
         # ── Section regeneration — one short call, stays synchronous ─────────
@@ -238,7 +235,7 @@ async def restore_previous_best(session_id: str, user: dict | None = Depends(get
     return {"resume": prev_resume, "eval_summary": eval_summary}
 
 
-@router.post("/sessions/{session_id}/autofix", dependencies=[Depends(require_session_access)])
+@router.post("/sessions/{session_id}/autofix", dependencies=[Depends(require_session_access), Depends(ai_guard)])
 async def start_autofix(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Start the async auto-fix job — Pro only.
 
@@ -264,9 +261,7 @@ async def start_autofix(session_id: str, user: dict | None = Depends(get_optiona
     # generation already uses ~9-11 of its 10 calls, so gating auto-fix on it
     # blocked the feature on real sessions (alert email 2026-07-18:
     # "at AI call limit: used=11 limit=10"). Auto-fix is Pro-only, i.e. always
-    # authenticated, so the real dollar budgets always apply.
-    if user:
-        await check_budget(db, user, user_tier)
+    # authenticated, so the real dollar budgets always apply (ai_guard).
 
     from services import autofix_jobs
     from services.autofix_service import run_autofix
@@ -353,8 +348,8 @@ async def set_locked_facts(
         raise HTTPException(403, "Locked Facts is not available on your plan. Visit /settings/plan to upgrade.")
 
     locked = body.get("locked_facts", [])
-    if not isinstance(locked, list):
-        raise HTTPException(422, "locked_facts must be a list of strings.")
+    if not isinstance(locked, list) or len(str(locked)) > MAX_NOTE_CHARS:
+        raise HTTPException(422, "locked_facts must be a short list of strings.")
     db = get_db()
     result = await db.sessions.update_one(
         {"_id": ObjectId(session_id)},
@@ -365,8 +360,8 @@ async def set_locked_facts(
     return {"locked_facts": locked}
 
 
-@router.get("/sessions/{session_id}/skill-gaps", dependencies=[Depends(require_session_access)])
-async def skill_gaps(session_id: str):
+@router.get("/sessions/{session_id}/skill-gaps", dependencies=[Depends(require_session_access), Depends(ai_guard)])
+async def skill_gaps(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Skill gap analysis — matched vs missing JD skills for this session.
 
     Requires a session with a parsed resume + job description.
@@ -393,6 +388,7 @@ async def skill_gaps(session_id: str):
     try:
         from services.skill_gap_service import analyze_skill_gaps
         result = await analyze_skill_gaps(resume_text, job_description)
+        await charge_estimate(db, user, "skill_gaps")
         await db.sessions.update_one(
             {"_id": ObjectId(session_id)},
             {"$set": {"skill_gaps": result}},
@@ -403,8 +399,8 @@ async def skill_gaps(session_id: str):
         raise HTTPException(500, f"Skill gap analysis failed: {exc}")
 
 
-@router.post("/sessions/{session_id}/fit-score", dependencies=[Depends(require_session_access)])
-async def fit_score(session_id: str):
+@router.post("/sessions/{session_id}/fit-score", dependencies=[Depends(require_session_access), Depends(ai_guard)])
+async def fit_score(session_id: str, user: dict | None = Depends(get_optional_user)):
     """Pre-generation fit assessment — scores candidate-job match before running the pipeline.
 
     Requires a session with both a parsed resume and a job description.
@@ -428,6 +424,7 @@ async def fit_score(session_id: str):
     try:
         from services.fit_scoring_service import score_fit
         result = await score_fit(resume_text, job_description, user_profile)
+        await charge_estimate(db, user, "fit_score")
         # Cache on session so frontend can access it without re-calling
         await db.sessions.update_one(
             {"_id": ObjectId(session_id)},

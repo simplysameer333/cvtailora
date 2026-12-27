@@ -14,7 +14,9 @@ from jwt import PyJWKClientConnectionError, PyJWTError
 from pydantic import BaseModel, EmailStr
 
 from config import settings
+from database import get_db
 from dependencies.auth import get_current_user
+from dependencies.limits import check_login_allowed, record_login_failure, signup_guard
 from services.auth_service import (
     create_access_token,
     create_user,
@@ -47,7 +49,7 @@ class OAuthSyncBody(BaseModel):
 
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
-@router.post("/auth/register", status_code=201)
+@router.post("/auth/register", status_code=201, dependencies=[Depends(signup_guard)])
 async def register(body: RegisterBody):
     if len(body.password) < 8:
         raise HTTPException(400, "Password must be at least 8 characters.")
@@ -61,10 +63,11 @@ async def register(body: RegisterBody):
 
 @router.post("/auth/login")
 async def login(body: LoginBody):
+    db = get_db()
+    await check_login_allowed(db, body.email)
     user = await get_user_by_email(body.email)
-    if not user or not user.get("hashed_password"):
-        raise HTTPException(401, "Invalid email or password.")
-    if not verify_password(body.password, user["hashed_password"]):
+    if not user or not user.get("hashed_password") or not verify_password(body.password, user["hashed_password"]):
+        await record_login_failure(db, body.email)
         raise HTTPException(401, "Invalid email or password.")
     if not user.get("is_active", True):
         raise HTTPException(403, "Account is disabled.")
@@ -83,8 +86,6 @@ async def sync_oauth_user(body: OAuthSyncBody):
     Identity comes ONLY from the verified Google ID token — this endpoint is
     public, so nothing else in the request may be trusted.
     """
-    from database import get_db
-
     if not settings.google_client_id:
         # Without it the token audience can't be checked — refuse, never skip.
         raise HTTPException(503, "Google sign-in is not configured.")

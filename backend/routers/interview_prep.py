@@ -5,17 +5,20 @@ from pydantic import BaseModel
 from bson import ObjectId
 from database import get_db
 from dependencies.auth import get_current_user, get_optional_user, require_session_access
+from dependencies.limits import ai_guard
+from models.text_limits import JobText, NoteText, ResumeText
+from services.usage_service import charge_estimate
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
 class StandaloneInterviewPrepRequest(BaseModel):
-    resume_text: str
-    job_description: str
-    role_override: str = ""  # user-corrected target role; re-targets the questions
+    resume_text: ResumeText
+    job_description: JobText
+    role_override: NoteText = ""  # user-corrected target role; re-targets the questions
     question_count: int = 15       # 5 / 10 / 15 — service falls back to 15 otherwise
-    additional_context: str = ""   # free-text notes (interview format, focus areas…)
+    additional_context: NoteText = ""   # free-text notes (interview format, focus areas…)
 
 
 class EmailPrepRequest(BaseModel):
@@ -24,7 +27,7 @@ class EmailPrepRequest(BaseModel):
     detected_role: str = ""
 
 
-@router.post("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access)])
+@router.post("/sessions/{session_id}/interview-prep", dependencies=[Depends(require_session_access), Depends(ai_guard)])
 async def generate_interview_prep_for_session(
     session_id: str,
     user: dict | None = Depends(get_optional_user),
@@ -57,6 +60,7 @@ async def generate_interview_prep_for_session(
         from services.engagement_context import get_or_build_session_context
         context = await get_or_build_session_context(db, session_id, session)
         result = await generate_interview_prep(resume_text, job_description, context=context)
+        await charge_estimate(db, user, "interview_prep")
         await db.sessions.update_one(
             {"_id": ObjectId(session_id)},
             {"$set": {"interview_prep": result}},
@@ -89,7 +93,7 @@ async def get_interview_prep_for_session(session_id: str):
     return prep
 
 
-@router.post("/interview-prep/generate")
+@router.post("/interview-prep/generate", dependencies=[Depends(ai_guard)])
 async def generate_interview_prep_standalone(
     body: StandaloneInterviewPrepRequest,
     user: dict | None = Depends(get_optional_user),
@@ -113,6 +117,7 @@ async def generate_interview_prep_standalone(
         logger.exception("[interview_prep_standalone] Failed: %s", exc)
         raise HTTPException(500, f"Interview prep generation failed: {exc}")
 
+    await charge_estimate(get_db(), user, "interview_prep")
     if user:
         from services.audit import log_audit
         log_audit(user, "interview_prep.generate", {

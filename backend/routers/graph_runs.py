@@ -20,29 +20,32 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from database import get_db
 from dependencies.auth import get_optional_user, require_superadmin
+from dependencies.limits import ai_guard
+from models.text_limits import JobText, NoteText, ResumeText
 from services.graph import store
 from services.graph.cv_build_graph import run_cv_build_graph
 from services.graph.cv_score_graph import run_cv_score_graph
 from services.graph.state import GraphRun
+from services.usage_service import increment_usage
 
 logger = logging.getLogger("cvtailora.graph")
 router = APIRouter(prefix="/graph", tags=["graph"])
 
 
 class CvScoreBody(BaseModel):
-    resume_text: str
-    job_description: str = ""
+    resume_text: ResumeText
+    job_description: JobText = ""
 
 
 class CvBuildBody(BaseModel):
-    resume_text: str
-    job_description: str = ""
-    profile_text: str = ""
-    key_skills: list[str] = []
+    resume_text: ResumeText
+    job_description: JobText = ""
+    profile_text: ResumeText = ""
+    key_skills: list[NoteText] = Field(default=[], max_length=50)
     # Loop exit rules (quality/cycles/cost) come from the user's tier config;
     # not client-settable here.
 
@@ -55,18 +58,20 @@ async def _seed_run(run_id: str, kind: str, user: Optional[dict]) -> None:
     await store.save(run, get_db())
 
 
-def _launch(coro) -> None:
+def _launch(coro, user: Optional[dict]) -> None:
     """Fire-and-forget the graph run; failures are recorded on the run doc by the
     graph service itself, so we only need to log an unexpected launch error."""
     async def _wrap():
         try:
-            await coro
+            run = await coro
+            if user:
+                await increment_usage(get_db(), str(user["_id"]), run.totals.llm_calls, run.totals.usd)
         except Exception as exc:  # pragma: no cover - defensive
             logger.exception("[graph] background run crashed: %s", exc)
     asyncio.create_task(_wrap())
 
 
-@router.post("/cv-score")
+@router.post("/cv-score", dependencies=[Depends(ai_guard)])
 async def start_cv_score(body: CvScoreBody, user: Optional[dict] = Depends(get_optional_user)):
     if not body.resume_text.strip():
         raise HTTPException(status_code=400, detail="resume_text is required")
@@ -75,11 +80,11 @@ async def start_cv_score(body: CvScoreBody, user: Optional[dict] = Depends(get_o
     _launch(run_cv_score_graph(
         body.resume_text, body.job_description, tier=(user or {}).get("tier", "free"),
         run_id=run_id, user_id=str(user["_id"]) if user else None, persist=True, db=get_db(),
-    ))
+    ), user)
     return {"run_id": run_id, "status": "pending"}
 
 
-@router.post("/cv-build")
+@router.post("/cv-build", dependencies=[Depends(ai_guard)])
 async def start_cv_build(body: CvBuildBody, user: Optional[dict] = Depends(get_optional_user)):
     if not body.resume_text.strip():
         raise HTTPException(status_code=400, detail="resume_text is required")
@@ -89,7 +94,7 @@ async def start_cv_build(body: CvBuildBody, user: Optional[dict] = Depends(get_o
         body.resume_text, body.job_description, tier=(user or {}).get("tier", "free"),
         profile_text=body.profile_text, key_skills=body.key_skills, run_id=run_id,
         user_id=str(user["_id"]) if user else None, persist=True, db=get_db(),
-    ))
+    ), user)
     return {"run_id": run_id, "status": "pending"}
 
 

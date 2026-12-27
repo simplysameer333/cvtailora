@@ -12,12 +12,15 @@ from pydantic import BaseModel
 
 from database import get_db
 from dependencies.auth import get_current_user, require_session_access
+from dependencies.limits import ai_guard
+from models.text_limits import JobText
+from services.usage_service import charge_estimate
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
-@router.post("/sessions/{session_id}/salary-benchmark", dependencies=[Depends(require_session_access)])
+@router.post("/sessions/{session_id}/salary-benchmark", dependencies=[Depends(require_session_access), Depends(ai_guard)])
 async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_current_user)):
     """Generate (or return cached) salary benchmark for this session's job description."""
     db = get_db()
@@ -36,6 +39,7 @@ async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_cu
     try:
         from services.salary_benchmark_service import estimate_salary
         result = await estimate_salary(job_description)
+        await charge_estimate(db, _user, "salary")
         await db.sessions.update_one(
             {"_id": ObjectId(session_id)},
             {"$set": {"salary_benchmark": result}},
@@ -60,10 +64,10 @@ async def get_session_salary_benchmark(session_id: str, _user: dict = Depends(ge
 
 
 class StandaloneSalaryRequest(BaseModel):
-    job_description: str
+    job_description: JobText
 
 
-@router.post("/salary/estimate")
+@router.post("/salary/estimate", dependencies=[Depends(ai_guard)])
 async def standalone_salary_estimate(
     body: StandaloneSalaryRequest,
     _user: dict = Depends(get_current_user),
@@ -73,7 +77,9 @@ async def standalone_salary_estimate(
         raise HTTPException(422, "job_description is required.")
     try:
         from services.salary_benchmark_service import estimate_salary
-        return await estimate_salary(body.job_description)
+        result = await estimate_salary(body.job_description)
+        await charge_estimate(get_db(), _user, "salary")
+        return result
     except Exception as exc:
         logger.warning("[salary] Standalone estimate failed: %s", exc)
         raise HTTPException(500, f"Salary benchmark failed: {exc}")

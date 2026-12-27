@@ -6,19 +6,21 @@ from bson import ObjectId
 from database import get_db
 from config import settings
 from dependencies.auth import get_optional_user, require_session_access
-from services.usage_service import check_budget, increment_usage
+from dependencies.limits import ai_guard
+from models.text_limits import JobText, NoteText, ResumeText
+from services.usage_service import increment_usage
 
 router = APIRouter()
 logger = logging.getLogger("cvtailora")
 
 
 class StandaloneCoverLetterRequest(BaseModel):
-    resume_text: str
-    job_description: str
-    role_override: str = ""  # user-corrected target role; re-targets the letter
+    resume_text: ResumeText
+    job_description: JobText
+    role_override: NoteText = ""  # user-corrected target role; re-targets the letter
 
 
-@router.post("/cover-letter/generate")
+@router.post("/cover-letter/generate", dependencies=[Depends(ai_guard)])
 async def generate_cover_letter_standalone(
     body: StandaloneCoverLetterRequest,
     user: dict | None = Depends(get_optional_user),
@@ -34,10 +36,6 @@ async def generate_cover_letter_standalone(
         raise HTTPException(422, "Job description is required.")
 
     db = get_db()
-    user_tier = (user or {}).get("tier", "free")
-    if user:
-        await check_budget(db, user, user_tier)
-
     try:
         from services.cover_letter_service import generate_cover_letter as _generate
         result = await _generate(body.resume_text, body.job_description, {}, role_override=body.role_override)
@@ -53,7 +51,7 @@ async def generate_cover_letter_standalone(
     return result
 
 
-@router.post("/sessions/{session_id}/cover-letter", dependencies=[Depends(require_session_access)])
+@router.post("/sessions/{session_id}/cover-letter", dependencies=[Depends(require_session_access), Depends(ai_guard)])
 async def generate_cover_letter(
     session_id: str,
     user: dict | None = Depends(get_optional_user),
@@ -77,11 +75,6 @@ async def generate_cover_letter(
         raise HTTPException(422, "No resume found in session.")
     if not job_description.strip():
         raise HTTPException(422, "No job description in session. Paste a job description first (Step 3).")
-
-    # Cost budget check
-    user_tier = (user or {}).get("tier", "free")
-    if user:
-        await check_budget(db, user, user_tier)
 
     try:
         from services.cover_letter_service import generate_cover_letter as _generate

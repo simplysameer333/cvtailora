@@ -18,6 +18,9 @@ from pydantic import BaseModel
 from config import settings
 from database import get_db, random_id
 from dependencies.auth import get_current_user
+from dependencies.limits import ai_guard, upload_guard
+from models.text_limits import JobText
+from services.usage_service import charge_estimate
 from services.resume_parser import parse_resume
 from services.storage import get_storage
 from services.audit import log_audit
@@ -94,7 +97,7 @@ class ProfileBody(BaseModel):
 
 
 class FromProfileBody(BaseModel):
-    job_description: str
+    job_description: JobText
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -138,7 +141,7 @@ async def save_profile(body: ProfileBody, user: dict = Depends(get_current_user)
     return _serialize_profile(profile)
 
 
-@router.post("/account/profile/resume")
+@router.post("/account/profile/resume", dependencies=[Depends(upload_guard), Depends(ai_guard)])
 async def upload_profile_resume(
     file: UploadFile = File(...),
     user: dict = Depends(get_current_user),
@@ -157,6 +160,7 @@ async def upload_profile_resume(
     resume_text = parsed.get("raw_text", "")
     try:
         prefilled = await prefill_full_profile(resume_text)
+        await charge_estimate(get_db(), user, "prefill_profile")
     except Exception:
         prefilled = {}  # AI extraction is best-effort; proceed without it
 

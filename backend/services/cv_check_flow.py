@@ -30,6 +30,7 @@ from services.resume_checker_service import (
     extract_contact_regex,
     extract_resume_for_preview,
 )
+from services.usage_service import increment_usage
 
 logger = logging.getLogger("cvtailora")
 
@@ -171,6 +172,8 @@ async def _cv_check_body(db, key: str, text_hash: str, raw_text: str,
     # Audit: the graph's parallel category workers + refine cycles + 1 extraction.
     llm_calls = graph_run.totals.llm_calls + 1
     if user:
+        # Exact graph spend + a flat estimate for the extraction call.
+        await increment_usage(db, str(user["_id"]), llm_calls, graph_run.totals.usd + 0.02)
         log_audit(user, "resume.cv_score", {
             "result_id": result_id,
             "overall_score": result.get("overall_score", 0),

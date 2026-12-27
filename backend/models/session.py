@@ -1,6 +1,8 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from datetime import datetime
+
+from models.text_limits import NoteText
 
 
 class ContactInfo(BaseModel):
@@ -47,10 +49,10 @@ class UserProfile(BaseModel):
     linkedin: str = ""
     github_username: str = ""
     location: str = ""
-    target_role: str = ""
+    target_role: NoteText = ""
     preferred_tone: str = "Professional"
-    key_skills: List[str] = []
-    additional_notes: str = ""
+    key_skills: List[NoteText] = Field(default=[], max_length=100)
+    additional_notes: NoteText = ""
     work_style: WorkStyle = WorkStyle()
 
 

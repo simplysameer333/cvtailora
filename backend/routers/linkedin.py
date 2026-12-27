@@ -12,11 +12,12 @@ LinkedIn entirely in a future cleanup.
 import logging
 import traceback
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 import httpx
 
 from config import settings
+from dependencies.auth import get_current_user
 from services.linkedin_service import fetch_profile, is_valid_linkedin_url
 from services.email_service import send_error_alert
 
@@ -41,7 +42,8 @@ async def _alert(exc: Exception) -> None:
         pass
 
 
-@router.post("/linkedin/parse")
+# Signed-in only: each call spends paid RapidAPI quota (and can email support).
+@router.post("/linkedin/parse", dependencies=[Depends(get_current_user)])
 async def parse_linkedin_profile(body: LinkedInParseBody):
     """Validate a LinkedIn URL and return the normalised profile data.
 

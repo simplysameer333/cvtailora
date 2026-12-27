@@ -20,6 +20,8 @@ _engine = None
 
 # 200 dpi balances OCR accuracy against render time/memory (~1–3 s per page).
 _RENDER_RESOLUTION = 200
+# OCR costs 1-3 s of CPU per page, so a long scan must not tie up the server.
+_MAX_PAGES = 10
 
 
 def ocr_available() -> bool:
@@ -51,7 +53,7 @@ def ocr_pdf_text(file_bytes: bytes) -> str:
     page_texts: list[str] = []
 
     with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
-        for page in pdf.pages:
+        for page in pdf.pages[:_MAX_PAGES]:
             image = page.to_image(resolution=_RENDER_RESOLUTION).original
             result, _elapse = engine(np.array(image))
             if result:

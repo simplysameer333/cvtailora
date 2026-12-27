@@ -25,6 +25,8 @@ from bson import ObjectId
 from datetime import datetime, timedelta
 from database import get_db, random_id
 from dependencies.auth import get_optional_user, require_session_access
+from dependencies.limits import ai_guard, upload_guard
+from models.text_limits import MAX_NOTE_CHARS, MAX_RESUME_CHARS
 from services.resume_parser import parse_resume
 from services.storage import get_storage
 from services.resume_checker_service import extract_contact_regex
@@ -59,16 +61,18 @@ async def _validate_and_parse(
         parsed = parse_resume(file_bytes, file.filename)
     except Exception as exc:
         raise HTTPException(422, f"Failed to parse {label}: {exc}")
+    if len(parsed.get("raw_text", "")) > MAX_RESUME_CHARS:
+        raise HTTPException(422, "This file has far more text than a CV. Please upload a shorter version.")
     if require_text and not parsed.get("raw_text", "").strip():
         raise HTTPException(422, "Could not extract text from this file. Try a plain PDF or DOCX.")
     return parsed, file_bytes
 
 
-@router.post("/resume/upload")
+@router.post("/resume/upload", dependencies=[Depends(upload_guard)])
 async def upload_resume(
     file: UploadFile = File(None),
-    instructions: str = Form(""),
-    linkedin_text: str = Form(""),
+    instructions: str = Form("", max_length=MAX_NOTE_CHARS),
+    linkedin_text: str = Form("", max_length=MAX_RESUME_CHARS),
     user: dict | None = Depends(get_optional_user),
 ):
     """Upload a resume and/or provide LinkedIn profile text. Creates a new session.
@@ -145,7 +149,7 @@ async def upload_resume(
     return {"session_id": session_id, "parsed": parsed}
 
 
-@router.post("/resume/sample-format", dependencies=[Depends(require_session_access)])
+@router.post("/resume/sample-format", dependencies=[Depends(require_session_access), Depends(upload_guard)])
 async def upload_sample_cv(
     session_id: str,
     file: UploadFile = File(...),
@@ -190,7 +194,7 @@ async def upload_sample_cv(
     return {"filename": file.filename, "characters": len(parsed["raw_text"])}
 
 
-@router.post("/resume/check")
+@router.post("/resume/check", dependencies=[Depends(upload_guard), Depends(ai_guard)])
 async def check_resume_quality(
     file: UploadFile = File(...),
     user: dict | None = Depends(get_optional_user),
