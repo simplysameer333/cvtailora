@@ -9,6 +9,8 @@ The single list of what is **not done yet**. Last updated: 2026-12-27.
 
 ## 1. Owner actions
 
+- [ ] **Emails are down on the live site (found 2026-12-27).** Brevo rejects the key (401), which also stops the
+      error alerts. Set a new `BREVO_API_KEY` on the Railway backend.
 - [ ] **AI is down on the live site (found 2026-12-27).** Anthropic has no credit and OpenRouter rejects the key
       (401). Top up, set a new `OPENROUTER_API_KEY` on the Railway backend, then run the AI checks in section 2.
 - [ ] Revoke the Railway API token. It is in git history, so removing it from the file is not enough.
@@ -16,16 +18,15 @@ The single list of what is **not done yet**. Last updated: 2026-12-27.
 - [ ] Make the GitHub repo private.
 - [ ] Review admins, Pro accounts, profession prompts and the audit log for past abuse.
 
-## 2. Check right after deploying
+## 2. Still to check on the live site
 
-Not tested in the hardening work:
+Deployed 2026-12-27. These need a real login or working AI keys:
 
 - [ ] Real Google login, including linking Google to a password account (this removes the password).
 - [ ] Signed-in pages after the Next.js 16 upgrade.
 - [ ] A shared CV PDF shown inside its page.
 - [ ] A real AI run: CV build, CV Score and cover letter keep the candidate's real contact details,
       and a job advert containing hidden instructions is ignored.
-- [ ] A scanned CV on Railway: its CPU may be slower than the 90 s parsing limit assumes.
 
 ## 3. Security and privacy
 
