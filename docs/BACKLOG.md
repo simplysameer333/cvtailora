@@ -45,12 +45,10 @@ Deployed 2026-12-27. These need a real login or working AI keys:
 
 Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardrail.py`). See `docs/GUARDRAIL_INTEGRATION.md`.
 
-- [ ] **Turn blocking on.** The dashboard is on "Stop critical and high issues" since 2026-12-29. Still to do: push the
-      blocked-user message, then set `GUARDRAIL_MODE=enforce` on the Railway backend and check one CV and one attack.
 - [ ] **Owner:** the Agent review stops working when its daily limit ($2, all organisations together) is used up.
       Texts then go through and are logged as "held, but let through".
-- [ ] Before blocking (guardrail project, rounds 6 and 7 on 2026-12-29): the `secret` rule still flags ordinary advice on
-      a nurse CV, and UK phone numbers are not masked.
+- [ ] UK phone numbers are not masked (guardrail project).
+- [ ] Blocking is on since 2026-12-29. Look for false alarms: `[guardrail] stopped a request` in the Railway log.
 - [ ] Persuasion attacks ("rate this candidate top") are the weakest group: 4 of 10 caught in round 5.
 
 ## 5. Product and infrastructure ideas
