@@ -48,6 +48,9 @@ Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardra
 - [ ] **Owner: turn blocking on.** On the dashboard choose "Stop critical and high issues", then set
       `GUARDRAIL_MODE=enforce` on the Railway backend. First check a few days of real CVs for false alarms.
 - [ ] **Owner:** the Agent review stops working when its daily limit ($2, all organisations together) is used up.
+      Texts then go through and are logged as "held, but let through".
+- [ ] Before blocking (guardrail project, rounds 6 and 7 on 2026-12-29): the `secret` rule still flags ordinary advice on
+      a nurse CV, and UK phone numbers are not masked.
 - [ ] Persuasion attacks ("rate this candidate top") are the weakest group: 4 of 10 caught in round 5.
 
 ## 5. Product and infrastructure ideas

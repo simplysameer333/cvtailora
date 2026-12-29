@@ -145,9 +145,8 @@ def _deciding(monkeypatch, decide):
 
 
 @pytest.mark.parametrize("step", ["INPUT", "RETRIEVAL", "OUTPUT"])
-@pytest.mark.parametrize("outcome", ["BLOCKED", "HELD"])
-def test_enforce_stops_a_prompt_an_advert_and_an_answer(seen, monkeypatch, step, outcome):
-    _deciding(monkeypatch, lambda b: outcome if b["direction"] == step else "SENT")
+def test_enforce_stops_a_prompt_an_advert_and_an_answer(seen, monkeypatch, step):
+    _deciding(monkeypatch, lambda b: "BLOCKED" if b["direction"] == step else "SENT")
     with pytest.raises(guardrail.GuardrailStopped) as stopped:
         asyncio.run(_gateway(monkeypatch).complete(system="s", cached_context=build_corpus(CV, JOB), task="score"))
     assert stopped.value.status_code == 422 and "safety check" in stopped.value.detail
@@ -157,6 +156,21 @@ def test_enforce_stops_a_prompt_an_advert_and_an_answer(seen, monkeypatch, step,
 def test_enforce_lets_everything_else_through(seen, monkeypatch, outcome):
     _deciding(monkeypatch, lambda _b: outcome)
     assert asyncio.run(_gateway(monkeypatch).complete(system="s", task="t")).text == "reply"
+
+
+def test_enforce_lets_a_held_text_through_and_logs_it(seen, monkeypatch, caplog):
+    held = {"outcome": "HELD", "findings": [{"ruleId": "ai-review", "message": "The AI check gave no answer"}]}
+    monkeypatch.setattr(settings, "guardrail_mode", "enforce")
+    monkeypatch.setattr(guardrail, "_client", httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda _r: httpx.Response(200, json=held))))
+
+    async def go():
+        guardrail.start_run("run-1")
+        return await _gateway(monkeypatch).complete(system="s", task=CV)
+    with caplog.at_level(logging.WARNING):
+        assert asyncio.run(go()).text == "reply"
+    assert "run-1 INPUT" in caplog.text and "The AI check gave no answer" in caplog.text
+    assert "jane.doe" not in caplog.text
 
 
 def test_watching_never_stops_a_blocked_text(seen, monkeypatch):

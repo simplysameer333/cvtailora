@@ -22,7 +22,7 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 | `GUARDRAIL_MODE` | What happens |
 |---|---|
 | `watch` (default) | A copy is checked in the background. Nothing changes for the user |
-| `enforce` | The check runs while the AI works. A stopped text ends the request with a clear message |
+| `enforce` | The check runs while the AI works. A blocked text ends the request with a clear message. A held text (the AI review was unsure or gave no answer) goes through and is logged |
 
 - What is stopped is chosen on the guardrail's dashboard, under **Go live**. Both switches are needed.
 - If the guardrail is down, or needs more than 10 seconds, the AI call goes on unchecked.

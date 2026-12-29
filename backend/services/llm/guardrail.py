@@ -2,9 +2,9 @@
 
 GUARDRAIL_MODE=watch (default): a copy of the texts is checked in the background and
 nothing changes for the user. GUARDRAIL_MODE=enforce: the call also waits for the
-decision, and a text the guardrail stops raises GuardrailStopped. What is stopped is
-chosen on the guardrail's dashboard. A guardrail that is slow, down or refuses the key
-never stops an AI call. Off until GUARDRAIL_URL and GUARDRAIL_KEY are set.
+decision, and a text the guardrail blocks raises GuardrailStopped. What is blocked is
+chosen on the guardrail's dashboard. A text it only holds goes through and is logged, and
+a guardrail that is slow, down or refuses the key never stops an AI call. Off until GUARDRAIL_URL and GUARDRAIL_KEY are set.
 """
 import asyncio
 import logging
@@ -101,7 +101,7 @@ async def stop_if_blocked(checks: list[asyncio.Task]) -> None:
     done, late = await asyncio.wait(checks, timeout=_MAX_DECISION_SECONDS)
     if late:
         logger.warning("[guardrail] no decision in time, the AI call goes on")
-    if any(task.result() in ("BLOCKED", "HELD") for task in done):
+    if any(task.result() == "BLOCKED" for task in done):
         raise GuardrailStopped()
 
 
@@ -117,7 +117,13 @@ async def _check(body: dict) -> str:
         resp = await _client.post(f"{settings.guardrail_url.rstrip('/')}/v1/check", json=body, headers=headers)
         resp.raise_for_status()
         _failing = False
-        return resp.json().get("outcome", "")
+        decision = resp.json()
+        if decision.get("outcome") == "HELD":
+            # Held means nobody decided: the AI review was unsure, gave no answer or reached its daily
+            # limit. Only a sure block may stop a user. The log never holds the text.
+            logger.warning("[guardrail] held, but let through: %s %s %s", body["traceId"], body["direction"],
+                           [(f.get("ruleId"), f.get("message")) for f in decision.get("findings", [])])
+        return decision.get("outcome", "")
     except Exception as exc:
         # Once per outage, and only the kind of error: never the text or the key.
         if not _failing:
