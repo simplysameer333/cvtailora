@@ -86,8 +86,8 @@ async def _check(body: dict) -> None:
         _failing = True
 
 
-def watch_anthropic() -> None:
-    """Also watch the direct Anthropic calls. All of them, LangChain's included, go
+def watch_llm_call() -> None:
+    """Also watch the AI calls that do not use the gateway. All of them, LangChain's included, go
     through this one library method, so no feature has to remember to do it."""
     from anthropic.resources.messages import AsyncMessages
     original = AsyncMessages.create

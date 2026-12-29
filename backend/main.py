@@ -69,7 +69,7 @@ async def lifespan(app: FastAPI):
     from services.agent_memory import ensure_seed as ensure_agent_memory
     await ensure_agent_memory(get_db())
     if guardrail.enabled():
-        guardrail.watch_anthropic()
+        guardrail.watch_llm_call()
     start_scheduler()
     # Durable jobs: resume any generation/CV-check run orphaned by the previous
     # process (boot sweep + a periodic re-sweep for runs nobody is polling).

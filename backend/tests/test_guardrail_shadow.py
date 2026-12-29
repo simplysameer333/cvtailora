@@ -107,7 +107,7 @@ def _ai(_request):
 
 def test_direct_and_langchain_calls_are_watched(seen, monkeypatch):
     monkeypatch.setattr(AsyncMessages, "create", AsyncMessages.create)   # put back afterwards
-    guardrail.watch_anthropic()
+    guardrail.watch_llm_call()
     client = AsyncAnthropic(api_key="k", http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(_ai)))
     chat = ChatAnthropic(model="x", api_key="k")
     chat.__dict__["_async_client"] = client

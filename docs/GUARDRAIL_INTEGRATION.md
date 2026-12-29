@@ -29,7 +29,7 @@ guardrail.watch([cached_context, task], text)
 
 # main.py, at startup
 if guardrail.enabled():
-    guardrail.watch_anthropic()
+    guardrail.watch_llm_call()
 
 # cv_score_graph.py and cv_build_graph.py, at the start of a run
 guardrail.start_run(run.run_id)
@@ -41,7 +41,7 @@ The remaining lines are imports and comments.
 
 - `_JOB_SECTION`: finds the job advert in our prompts. Replace it with whatever outside text the project uses (web pages,
   uploaded documents), or remove it.
-- `watch_anthropic()`: remove it if the project doesn't use the Anthropic library.
+- `watch_llm_call()`: remove it if the project doesn't use the Anthropic library.
 - The settings import and the logger name.
 
 ## Estimating another project
