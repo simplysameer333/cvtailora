@@ -11,8 +11,10 @@ The single list of what is **not done yet**. Last updated: 2026-12-29.
 
 - [ ] **Emails are down on the live site (found 2026-12-27).** Brevo rejects the key (401), which also stops the
       error alerts. Set a new `BREVO_API_KEY` on the Railway backend.
-- [ ] **AI is down on the live site (found 2026-12-27).** Anthropic has no credit and OpenRouter rejects the key
-      (401). Top up, set a new `OPENROUTER_API_KEY` on the Railway backend, then run the AI checks in section 2.
+- [ ] **OpenRouter key limit.** On 2026-12-29 the key had under $1 left of its $5 limit. Every AI feature uses it, so
+      raise the limit or top up.
+- [ ] Remove the unused variables from the Railway backend: OpenAI, Google evaluator, SMTP, Anthropic, LangSmith,
+      `GENERATOR_MODEL`, `GOOGLE_CLIENT_SECRET`, `PDF_EXPORT_ENABLED`. Anthropic ones only after the OpenRouter switch is live.
 - [ ] Revoke the Railway API token. It is in git history, so removing it from the file is not enough.
 - [ ] Rotate the other keys: MongoDB, Anthropic, OpenRouter, Brevo, Google, AWS, RapidAPI, JWT, NextAuth.
 - [ ] Make the GitHub repo private.
@@ -39,14 +41,14 @@ Deployed 2026-12-27. These need a real login or working AI keys:
 - [ ] Pillow `CVE-2026-137940`: upgrade when a fix is released. Only affects `ImageMath`, which we don't use.
 - [ ] Admin screen for `system_config.rate_limits`; today it is editable through the admin API only.
 
-## 4. Guardrail integration — watch only
+## 4. Guardrail integration
 
-The helper (`backend/services/llm/guardrail.py`) sends a copy of every AI call to `guradrail-framework` and changes nothing.
+Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardrail.py`). See `docs/GUARDRAIL_INTEGRATION.md`.
 
-- [ ] **Owner:** set `GUARDRAIL_URL`, `GUARDRAIL_KEY` (a new key, not the test one) and `GUARDRAIL_PROJECT` on the
-      Railway backend, then run one CV Score and check it shows under Calls on the guardrail dashboard.
-- [ ] Review false alarms after a week or two of real use.
-- [ ] Blocking: needs code here, and a guardrail setting that leaves personal data in CVs alone.
+- [ ] **Owner: turn blocking on.** On the dashboard choose "Stop critical and high issues", then set
+      `GUARDRAIL_MODE=enforce` on the Railway backend. First check a few days of real CVs for false alarms.
+- [ ] **Owner:** the Agent review stops working when its daily limit ($2, all organisations together) is used up.
+- [ ] Persuasion attacks ("rate this candidate top") are the weakest group: 4 of 10 caught in round 5.
 
 ## 5. Product and infrastructure ideas
 
@@ -59,4 +61,6 @@ an item is still open before starting it.
 - [ ] Country-specific CV formats; multi-language output (FR / ES / DE / AR).
 - [ ] Test environment separate from production, or Railway per-PR previews.
 - [ ] Audit log: retention, search and filter.
+- [ ] Free plan: the free models were always busy on 2026-12-29, so Claude Haiku 5.5 answered. Re-check `FREE_MODELS`.
+      It also scores lower than Sonnet and varies by a few points between runs.
 - [ ] AI quality and cost: per-criterion evaluator scores, telemetry for one-off AI tools.

@@ -9,10 +9,9 @@ so the returned set always matches the spec (it never fabricates missing ones).
 Fast and cheap (~$0.002, ~5 s). Result cached on session.
 """
 from __future__ import annotations
-import json
 import logging
-import re
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
 from services.engagement_context import (
@@ -105,22 +104,8 @@ async def generate_interview_prep(
     """
     mix = _MIXES.get(question_count, _MIXES[15])
     mix_total = sum(n for _, n in mix)
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY not set")
-
     if context is None:
         context = await build_engagement_context(resume_text, job_description, role_override=role_override)
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=3200,  # 15 questions × (question + rationale + 3 key points) needs ~2x the 8-question budget
-        timeout=45,
-        max_retries=2,
-    )
 
     ctx_block = context_to_prompt_block(context)
     # Count override rides in the user message so the admin-overridable system
@@ -145,13 +130,11 @@ async def generate_interview_prep(
     )
 
     system = (await get_override("interview_prep_system")) or _SYSTEM
-    response = await llm.ainvoke([SystemMessage(content=with_data_rule(system)), HumanMessage(content=content)])
-    raw = response.content.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\n?", "", raw)
-        raw = re.sub(r"\n?```$", "", raw)
-
-    data = json.loads(raw)
+    response = await gateway.complete(
+        system=system, task=content, model=settings.light_model,
+        max_tokens=3200,  # 15 questions × (question + rationale + 3 key points) needs ~2x the 8-question budget
+    )
+    data = parse_json_response(response.text)
     return {
         "questions": _enforce_distribution(data.get("questions") or [], mix),
         "prep_tip": data.get("prep_tip", ""),

@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import logging
 
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -87,26 +87,15 @@ class GapFillerAgent:
         profile_text: str,
     ) -> dict:
         """Return {"changes": [...], "unfillable": [...]}; empty dict on failure."""
-        if not settings.anthropic_api_key or not isinstance(resume_json, dict):
+        if not settings.openrouter_api_key or not isinstance(resume_json, dict):
             return {}
         try:
-            from langchain_anthropic import ChatAnthropic
-            from langchain_core.messages import SystemMessage, HumanMessage
             from ..utils import parse_json_response
             from ..telemetry import record as record_usage
             from services.prompt_store import get_override
 
             # Admin-overridable system prompt (Admin → Prompts & Templates).
             system_text = await get_override("gap_filler_system") or _SYSTEM
-
-            llm = ChatAnthropic(
-                model=settings.generator_model,
-                api_key=settings.anthropic_api_key,
-                max_tokens=3000,
-                temperature=0,
-                timeout=90,
-                max_retries=2,
-            )
 
             content = (
                 f"## SOURCES — ORIGINAL RESUME TEXT\n{source_resume_text[:12000]}\n\n"
@@ -116,15 +105,13 @@ class GapFillerAgent:
                 "Return the JSON output now."
             )
 
-            response = await llm.ainvoke([
-                # Static across all users/sessions — cache the prefix.
-                SystemMessage(content=[{"type": "text", "text": with_data_rule(system_text),
-                                        "cache_control": {"type": "ephemeral"}}]),
-                HumanMessage(content=content),
-            ])
-            record_usage(settings.generator_model, self.name, response)
+            response = await gateway.complete(
+                system=system_text, task=content, model=settings.writing_model,
+                max_tokens=3000, temperature=0,
+            )
+            record_usage(self.name, response)
 
-            parsed = parse_json_response(response.content)
+            parsed = parse_json_response(response.text)
             if isinstance(parsed, dict):
                 return {
                     "changes": [c for c in (parsed.get("changes") or []) if isinstance(c, dict)][:12],

@@ -11,6 +11,7 @@ from jwt import PyJWTError
 
 from config import settings
 from services.auth_service import ACCESS_TTL_S, decode_access_token, get_user_by_id
+from services.llm.gateway import use_tier
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -52,6 +53,7 @@ async def get_current_user(
     # Dev bypass: accept dev-free / dev-plus / dev-pro without JWT verification.
     if settings.dev_bypass_auth and token in _DEV_TIERS:
         tier = token.split("-", 1)[1]
+        use_tier(tier)
         return await _resolve_dev_user(tier)
 
     try:
@@ -65,10 +67,12 @@ async def get_current_user(
         raise HTTPException(401, "User not found.")
     if payload["exp"] - ACCESS_TTL_S < user.get("sessions_valid_from", 0):
         raise HTTPException(401, "Please sign in again.")
+    use_tier(user.get("tier"))
     return user
 
 
 async def require_superadmin(user: dict = Depends(get_current_user)) -> dict:
+    use_tier("pro")   # admin tools (templates, scoring) need the good models, whatever the admin's own plan
     # In dev bypass mode all local accounts are treated as superadmin
     if settings.dev_bypass_auth:
         return user

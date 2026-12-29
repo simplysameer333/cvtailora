@@ -1,8 +1,9 @@
-"""LLMGateway — the single egress point for every graph/loop LLM call.
+"""LLMGateway — the single egress point for every LLM call in the app.
 
 Design (matches CLAUDE.md "one dedicated LLM call per purpose"):
-- ONE provider (OpenRouter), ONE model (settings.primary_model). Swapping the
-  model is a config edit; no model string is hardcoded by any caller.
+- ONE provider (OpenRouter). Models come from config (primary, writing, light); no
+  model string is hardcoded by any caller. Free-plan users and guests always get
+  settings.free_models, whatever model the caller asks for.
 - Prompt caching is the primary cost lever. A call is shaped as three parts:
     system         — the agent's stable system prompt          (cached)
     cached_context — the shared corpus (resume + JD + profile)  (cached)
@@ -21,8 +22,10 @@ is mocked in tests.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -45,6 +48,20 @@ _PRICING: dict[str, dict[str, float]] = {
 }
 # Default to Sonnet economics — the project's standard model — when no key matches.
 _DEFAULT_RATE = _PRICING["sonnet"]
+
+# Busy or briefly failing provider: worth another try. Everything else fails at once.
+_RETRY_STATUS = {429, 500, 502, 503, 504}
+_MAX_TRIES = 3
+# Thinking counts towards max_tokens; without room for it, long answers were cut off.
+_THINKING_TOKENS = 3000
+
+# Plan of the user this request or job works for. The default is "free", so a call
+# nobody labelled can never spend on the paid models by accident.
+_tier: ContextVar[str] = ContextVar("llm_tier", default="free")
+
+
+def use_tier(tier: Optional[str]) -> None:
+    _tier.set(tier or "free")
 
 
 @dataclass
@@ -107,11 +124,17 @@ def _parse_usage(usage: dict) -> tuple[int, int, int, int]:
     return fresh_input, output, cache_read, cache_write
 
 
+def _models_for(model: Optional[str]) -> list[str]:
+    """Models to try in order: the free list for the Free plan, guests and development,
+    else the model the caller asked for."""
+    if settings.graph_dev_mode or _tier.get() == "free":
+        return [m.strip() for m in settings.free_models.split(",")]
+    return [model or settings.primary_model]
+
+
 def active_model() -> str:
-    """The model every graph call uses: the FREE dev model while developing
-    (graph_dev_mode=true → no paid cost), else the paid production model. One
-    place resolves dev-vs-prod so no caller hardcodes a model."""
-    return settings.dev_model if settings.graph_dev_mode else settings.primary_model
+    """First choice for a graph call of the current user."""
+    return _models_for(None)[0]
 
 
 def _cache_block(text: str) -> dict:
@@ -148,6 +171,7 @@ class LLMGateway:
         cached_context: str = "",
         max_tokens: int = 2048,
         model: Optional[str] = None,
+        temperature: Optional[float] = None,
         force_json: bool = False,
     ) -> LLMResult:
         """Run one completion.
@@ -156,9 +180,10 @@ class LLMGateway:
         across a fan-out => read from cache after the first call). `task` is the
         per-agent suffix and is never cached. Returns an LLMResult with exact
         usage; raises httpx.HTTPStatusError on a non-2xx response so the caller
-        can record the node as failed.
+        can record the node as failed, and GuardrailStopped when the guardrail
+        stops the prompt or the answer.
         """
-        model = model or active_model()
+        models = _models_for(model)
         if not settings.openrouter_api_key:
             # Fail loudly rather than silently returning empty — a missing key is
             # a config error, not a runtime condition to paper over.
@@ -173,7 +198,7 @@ class LLMGateway:
         user_parts.append({"type": "text", "text": task})
 
         payload: dict = {
-            "model": model,
+            "models": models,   # OpenRouter moves on to the next one when a model is busy or down
             "max_tokens": max_tokens,
             "messages": [
                 {"role": "system", "content": system_content},
@@ -181,7 +206,15 @@ class LLMGateway:
             ],
             # OpenRouter returns usage (incl. cache details) inline when asked.
             "usage": {"include": True},
+            # People's CVs only go to providers that do not store them or train on them.
+            "provider": {"data_collection": "deny"},
         }
+        if temperature is not None:
+            payload["temperature"] = temperature
+        if len(models) > 1:
+            # The free models think at length by default: a CV Score took minutes.
+            payload["reasoning"] = {"effort": "low"}
+            payload["max_tokens"] += _THINKING_TOKENS
         if force_json:
             payload["response_format"] = {"type": "json_object"}
 
@@ -191,16 +224,27 @@ class LLMGateway:
             "X-Title": settings.openrouter_title,
         }
 
+        run = guardrail.current_run()
+        # Checked while the AI works, so it adds little waiting time; no answer leaves
+        # here before both checks are in.
+        checks = guardrail.check_prompt(run, [cached_context, task])
         started = time.monotonic()
-        resp = await self._http().post("/chat/completions", json=payload, headers=headers)
+        for attempt in range(1, _MAX_TRIES + 1):
+            resp = await self._http().post("/chat/completions", json=payload, headers=headers)
+            if resp.status_code not in _RETRY_STATUS or attempt == _MAX_TRIES:
+                break
+            await asyncio.sleep(attempt)
         resp.raise_for_status()
         data = resp.json()
         latency_ms = int((time.monotonic() - started) * 1000)
 
         text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        guardrail.watch([cached_context, task], text)
+        await guardrail.stop_if_blocked(checks + guardrail.check_answer(run, text))
+        model = data.get("model") or models[0]   # the one that answered
         fresh_in, out, cread, cwrite = _parse_usage(data.get("usage") or {})
-        cost = estimate_cost(model, fresh_in, out, cread, cwrite)
+        cost = (data.get("usage") or {}).get("cost")   # what OpenRouter charged
+        if cost is None:
+            cost = estimate_cost(model, fresh_in, out, cread, cwrite)
         if cread == 0 and cached_context:
             # Not fatal, but worth a breadcrumb: the shared prefix should be
             # reading from cache on the 2nd+ sub-agent of a fan-out.

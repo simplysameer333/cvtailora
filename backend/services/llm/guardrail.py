@@ -1,12 +1,12 @@
-"""Shadow-mode copy of every AI call for the hosted guardrail (guradrail-framework).
+"""Checks every AI call with the hosted guardrail (guradrail-framework).
 
-The texts of a call are sent for checking in the background, and its decisions show
-on the guardrail's dashboard. Nothing here changes, delays or fails an AI call: when
-the guardrail is slow, down or refuses the key, CVTailora carries on. Off until
-GUARDRAIL_URL and GUARDRAIL_KEY are set.
+GUARDRAIL_MODE=watch (default): a copy of the texts is checked in the background and
+nothing changes for the user. GUARDRAIL_MODE=enforce: the call also waits for the
+decision, and a text the guardrail stops raises GuardrailStopped. What is stopped is
+chosen on the guardrail's dashboard. A guardrail that is slow, down or refuses the key
+never stops an AI call. Off until GUARDRAIL_URL and GUARDRAIL_KEY are set.
 """
 import asyncio
-import inspect
 import logging
 import re
 import uuid
@@ -14,6 +14,7 @@ from contextvars import ContextVar
 from typing import Optional
 
 import httpx
+from fastapi import HTTPException
 
 from config import settings
 
@@ -21,19 +22,29 @@ logger = logging.getLogger("cvtailora.guardrail")
 
 # Checks waiting at once; beyond it new ones are dropped, so a guardrail that hangs can't fill memory.
 _MAX_WAITING = 200
-# A check takes milliseconds, or a few seconds with the guardrail's AI review on.
+# A check takes milliseconds, or with the guardrail's AI review up to about 6 seconds (measured 2026-12-29).
 _TIMEOUT_SECONDS = 20
+# The longest a user waits for a decision in enforce mode; after it the AI call goes on unchecked.
+_MAX_DECISION_SECONDS = 10
 
 # Every prompt puts the job advert under one of these headings. It is third-party text,
 # so it is checked as such; the rest of the prompt is checked as the user's input.
 _JOB_SECTION = re.compile(r"^(?:## |=== TARGET )JOB DESCRIPTION.*\n((?:(?!## |=== ).*(?:\n|\Z))*)", re.MULTILINE)
 
-# (trace id, texts already sent) of the current CV Score or Build: its calls share one
+# (trace id, checks already sent) of the current CV Score or Build: its calls share one
 # trace on the dashboard, and the CV they all carry is checked once.
-_run: ContextVar[Optional[tuple[str, set]]] = ContextVar("guardrail_run", default=None)
+_run: ContextVar[Optional[tuple[str, dict]]] = ContextVar("guardrail_run", default=None)
 _waiting: set[asyncio.Task] = set()
 _client: Optional[httpx.AsyncClient] = None
 _failing = False
+
+
+class GuardrailStopped(HTTPException):
+    """The guardrail stopped a text. A 4xx, so jobs report it instead of retrying."""
+
+    def __init__(self) -> None:
+        super().__init__(422, "Our safety check stopped this request. Please remove any instructions "
+                              "to an AI, commands or passwords from your CV and the job advert, then try again.")
 
 
 def enabled() -> bool:
@@ -41,33 +52,61 @@ def enabled() -> bool:
 
 
 def start_run(run_id: str) -> None:
-    _run.set((run_id, set()))
+    _run.set((run_id, {}))
 
 
-def watch(prompt_parts: list[str], answer: str) -> None:
-    """Send one finished AI call for checking and return at once."""
-    if not enabled():
-        return
-    trace, sent = _run.get() or (uuid.uuid4().hex, set())
+def current_run() -> tuple[str, dict]:
+    return _run.get() or (uuid.uuid4().hex, {})
+
+
+def check_prompt(run: tuple[str, dict], parts: list[str]) -> list[asyncio.Task]:
     texts = []
-    for part in prompt_parts:
+    for part in parts:
         texts += [("RETRIEVAL", job, {"provenance": "third_party"}) for job in _JOB_SECTION.findall(part)]
         texts.append(("INPUT", _JOB_SECTION.sub("", part), {}))
-    texts.append(("OUTPUT", answer, {}))
+    return _send(run, texts)
+
+
+def check_answer(run: tuple[str, dict], answer: str) -> list[asyncio.Task]:
+    return _send(run, [("OUTPUT", answer, {})])
+
+
+def _send(run: tuple[str, dict], texts: list[tuple[str, str, dict]]) -> list[asyncio.Task]:
+    """Start the checks and return at once."""
+    if not enabled():
+        return []
+    trace, sent = run
+    tasks = []
     for direction, text, attributes in texts:
-        if not text.strip() or (direction, text) in sent:
+        if not text.strip():
             continue
-        sent.add((direction, text))
-        if len(_waiting) >= _MAX_WAITING:
-            logger.warning("[guardrail] too many checks waiting, one was dropped")
-            continue
-        task = asyncio.create_task(_check({"direction": direction, "content": text, "traceId": trace,
-                                           "attributes": attributes}))
-        _waiting.add(task)
-        task.add_done_callback(_waiting.discard)
+        task = sent.get((direction, text))
+        if task is None:
+            if len(_waiting) >= _MAX_WAITING:
+                logger.warning("[guardrail] too many checks waiting, one was dropped")
+                continue
+            task = asyncio.create_task(_check({"direction": direction, "content": text, "traceId": trace,
+                                               "attributes": attributes}))
+            sent[(direction, text)] = task
+            _waiting.add(task)
+            task.add_done_callback(_waiting.discard)
+        tasks.append(task)
+    return tasks
 
 
-async def _check(body: dict) -> None:
+async def stop_if_blocked(checks: list[asyncio.Task]) -> None:
+    """In enforce mode, wait for these checks and raise if one of the texts must not go on."""
+    if settings.guardrail_mode != "enforce" or not checks:
+        return
+    done, late = await asyncio.wait(checks, timeout=_MAX_DECISION_SECONDS)
+    if late:
+        logger.warning("[guardrail] no decision in time, the AI call goes on")
+    if any(task.result() in ("BLOCKED", "HELD") for task in done):
+        raise GuardrailStopped()
+
+
+async def _check(body: dict) -> str:
+    """The guardrail's decision, or "" when there is none."""
     global _client, _failing
     headers = {"Authorization": f"Bearer {settings.guardrail_key}"}
     if settings.guardrail_project:
@@ -78,33 +117,11 @@ async def _check(body: dict) -> None:
         resp = await _client.post(f"{settings.guardrail_url.rstrip('/')}/v1/check", json=body, headers=headers)
         resp.raise_for_status()
         _failing = False
+        return resp.json().get("outcome", "")
     except Exception as exc:
         # Once per outage, and only the kind of error: never the text or the key.
         if not _failing:
             status = getattr(getattr(exc, "response", None), "status_code", "")
             logger.warning("[guardrail] checks are failing: %s %s", type(exc).__name__, status)
         _failing = True
-
-
-def watch_llm_call() -> None:
-    """Also watch the AI calls that do not use the gateway. All of them, LangChain's included, go
-    through this one library method, so no feature has to remember to do it."""
-    from anthropic.resources.messages import AsyncMessages
-    original = AsyncMessages.create
-
-    async def create(self, *args, **kwargs):
-        response = await original(self, *args, **kwargs)
-        try:
-            message = response.parse() if hasattr(response, "parse") else response  # LangChain asks for the raw response
-            if inspect.isawaitable(message):
-                message = await message
-            parts = []
-            for m in kwargs.get("messages") or []:
-                content = m["content"]
-                parts += [content] if isinstance(content, str) else [b["text"] for b in content if b.get("type") == "text"]
-            watch(parts, "\n".join(b.text for b in message.content if b.type == "text"))
-        except Exception as exc:
-            logger.warning("[guardrail] an AI call was not checked: %s", type(exc).__name__)
-        return response
-
-    AsyncMessages.create = create
+        return ""

@@ -39,6 +39,8 @@ async def generate_cover_letter_standalone(
     try:
         from services.cover_letter_service import generate_cover_letter as _generate
         result = await _generate(body.resume_text, body.job_description, {}, role_override=body.role_override)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("[cover_letter_standalone] Generation failed: %s", exc)
         raise HTTPException(500, "Cover letter generation failed. Please try again.")
@@ -81,6 +83,8 @@ async def generate_cover_letter(
         from services.engagement_context import get_or_build_session_context
         context = await get_or_build_session_context(db, session_id, session)
         result = await _generate(resume_text, job_description, user_profile, context=context)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("[cover_letter] Generation failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Cover letter generation failed. Please try again.")

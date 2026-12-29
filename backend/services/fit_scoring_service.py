@@ -17,9 +17,9 @@ This runs a SINGLE Haiku call (cheap) and finishes in ~3–5 s.
 Used in the builder Step 3 (job description page) to show a fit panel BEFORE committing to generation.
 """
 from __future__ import annotations
-import json
 import logging
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -100,22 +100,6 @@ async def score_fit(
     user_profile: dict,
 ) -> dict:
     """Score candidate-job fit. Returns fit dict or raises on failure."""
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY not set")
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=800,
-        # Scoring must be repeatable — same resume+JD, same fit score.
-        temperature=0,
-        timeout=30,
-        max_retries=2,
-    )
-
     target_role = user_profile.get("target_role", "")
     key_skills = ", ".join(user_profile.get("key_skills") or [])
     profile_block = f"Target role: {target_role}" + (f"\nSelf-identified key skills: {key_skills}" if key_skills else "")
@@ -142,14 +126,12 @@ async def score_fit(
     )
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=with_data_rule(_SYSTEM)), HumanMessage(content=content)])
-        raw = response.content.strip()
-        # Strip markdown fences if present
-        if raw.startswith("```"):
-            raw = raw.split("```")[1]
-            if raw.startswith("json"):
-                raw = raw[4:]
-        data = json.loads(raw)
+        response = await gateway.complete(
+            system=_SYSTEM, task=content, model=settings.light_model,
+            max_tokens=800,
+            temperature=0,  # scoring must be repeatable: same resume and job, same score
+        )
+        data = parse_json_response(response.text)
     except Exception as exc:
         logger.warning("[fit_scoring] LLM call failed: %s", exc)
         raise

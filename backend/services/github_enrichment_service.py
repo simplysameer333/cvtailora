@@ -13,12 +13,11 @@ Fast: ~3–5 s. Non-fatal: if GitHub is unreachable or the user has no public re
 the caller gets an empty list without raising.
 """
 from __future__ import annotations
-import json
 import logging
-import re
 from urllib.parse import quote
 from typing import Any
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -108,24 +107,13 @@ async def enrich_github_projects(github_username: str, job_description: str) -> 
     """
     if not github_username.strip():
         return []
-    if not settings.anthropic_api_key:
-        logger.warning("[github_enrichment] ANTHROPIC_API_KEY not set — skipping.")
+    if not settings.openrouter_api_key:
+        logger.warning("[github_enrichment] OPENROUTER_API_KEY not set — skipping.")
         return []
 
     repos = await _fetch_repos(github_username.strip())
     if not repos:
         return []
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=500,
-        timeout=20,
-        max_retries=2,
-    )
 
     repos_text = "\n".join(
         f"- {r['name']} ({r['language']}): {r['description']} [stars: {r['stars']}, topics: {', '.join(r['topics'][:5])}] — {r['url']}"
@@ -139,12 +127,11 @@ async def enrich_github_projects(github_username: str, job_description: str) -> 
     )
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=with_data_rule(_RANK_SYSTEM)), HumanMessage(content=content)])
-        raw = response.content.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r"^```(?:json)?\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
-        data = json.loads(raw)
+        response = await gateway.complete(
+            system=_RANK_SYSTEM, task=content, model=settings.light_model,
+            max_tokens=500,
+        )
+        data = parse_json_response(response.text)
         projects = _validate_projects(data)
         logger.info(
             "[github_enrichment] user=%s repos_fetched=%d repos_selected=%d",

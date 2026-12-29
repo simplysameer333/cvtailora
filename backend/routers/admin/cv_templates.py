@@ -108,8 +108,7 @@ async def recompute_scores(user: dict = Depends(require_superadmin)):
 
     Pays one CV-Score LLM call per template — admin-triggered, not per user.
     """
-    from config import settings
-    results = await svc.recompute_quality_scores(get_db(), settings.anthropic_api_key)
+    results = await svc.recompute_quality_scores(get_db())
     scored = [r for r in results if "quality_score" in r]
     log_audit(user, "cv_template.recompute_scores", {"templates": len(results), "scored": len(scored)})
     return {"results": results, "scored": len(scored), "total": len(results)}

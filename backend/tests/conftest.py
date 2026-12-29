@@ -6,8 +6,8 @@ point these tests at a real database, provider or auth bypass.
 import os
 
 os.environ.update({
-    "MONGODB_URI": "mongodb://invalid.localhost/test", "ANTHROPIC_API_KEY": "test",
-    "OPENROUTER_API_KEY": "", "BREVO_API_KEY": "", "RAPIDAPI_KEY": "", "LANGSMITH_API_KEY": "",
+    "MONGODB_URI": "mongodb://invalid.localhost/test",
+    "OPENROUTER_API_KEY": "", "BREVO_API_KEY": "", "RAPIDAPI_KEY": "",
     "JWT_SECRET": "test-secret-that-is-at-least-32-bytes", "DEV_BYPASS_AUTH": "false",
     "GOOGLE_CLIENT_ID": "test-client-id",
 })

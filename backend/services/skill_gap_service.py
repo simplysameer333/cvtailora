@@ -11,10 +11,9 @@ Fast and cheap (~$0.001, ~3s). Called standalone from the builder preview page
 so users can see what skills to add before downloading.
 """
 from __future__ import annotations
-import json
 import logging
-import re
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -45,33 +44,17 @@ Return ONLY valid JSON — no markdown, no explanation:
 
 async def analyze_skill_gaps(resume_text: str, job_description: str) -> dict:
     """Analyze skill gaps between candidate resume and job description."""
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY not set")
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=600,
-        timeout=25,
-        max_retries=2,
-    )
-
     content = (
         f"## CANDIDATE RESUME\n{resume_text[:4000]}\n\n"
         f"## JOB DESCRIPTION\n{job_description[:3000]}\n\n"
         "Identify matched skills and gaps. Return only JSON."
     )
 
-    response = await llm.ainvoke([SystemMessage(content=with_data_rule(_SYSTEM)), HumanMessage(content=content)])
-    raw = response.content.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\n?", "", raw)
-        raw = re.sub(r"\n?```$", "", raw)
-
-    data = json.loads(raw)
+    response = await gateway.complete(
+        system=_SYSTEM, task=content, model=settings.light_model,
+        max_tokens=600,
+    )
+    data = parse_json_response(response.text)
     return {
         "matched_skills":       data.get("matched_skills") or [],
         "missing_required":     data.get("missing_required") or [],

@@ -8,10 +8,9 @@ System prompt is admin-overridable via prompt_store key "job_profile_system".
 Returns {} on any failure so callers degrade gracefully to raw JD text.
 """
 from __future__ import annotations
-import json
 import logging
-import re
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
 
@@ -47,19 +46,8 @@ Return ONLY valid JSON — no markdown, no explanation:
 async def build_job_profile(job_description: str, target_role: str = "") -> dict:
     """Distil a JD into a role profile. ``target_role`` (a user-supplied role) biases the
     analysis when the JD is ambiguous. Returns {} on failure."""
-    if not settings.anthropic_api_key or not (job_description or "").strip():
+    if not settings.openrouter_api_key or not (job_description or "").strip():
         return {}
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=700,
-        timeout=30,
-        max_retries=2,
-    )
 
     system = (await get_override("job_profile_system")) or _SYSTEM
     # A user-specified role overrides ambiguity — tell the model to treat it as the target.
@@ -67,12 +55,11 @@ async def build_job_profile(job_description: str, target_role: str = "") -> dict
     content = f"## JOB DESCRIPTION\n{job_description[:3500]}{hint}\n\nDistil the role profile. Return only JSON."
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=with_data_rule(system)), HumanMessage(content=content)])
-        raw = response.content.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r"^```(?:json)?\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
-        data = json.loads(raw)
+        response = await gateway.complete(
+            system=system, task=content, model=settings.light_model,
+            max_tokens=700,
+        )
+        data = parse_json_response(response.text)
     except Exception as exc:
         logger.warning("[job_profile] build failed: %s", exc)
         return {}

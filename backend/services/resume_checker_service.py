@@ -1,21 +1,14 @@
 """CV Score — AI-powered analysis across 7 quality categories."""
 from __future__ import annotations
 
-import json
 import logging
 import re
 
-from services.llm.untrusted import with_data_rule
-from anthropic import AsyncAnthropic
-
+from config import settings
+from services.llm.gateway import gateway
 from services.prompt_store import get_override
 
 logger = logging.getLogger("cvtailora.cv_score")
-
-
-def _cache_system(text: str) -> list[dict]:
-    """Wrap a system prompt in an Anthropic cache_control block for prompt caching."""
-    return [{"type": "text", "text": with_data_rule(text), "cache_control": {"type": "ephemeral"}}]
 
 
 async def _resolved(key: str, default: str) -> str:
@@ -469,15 +462,13 @@ _PAID_CALIBRATION = (
 )
 
 
-async def check_resume(resume_text: str, anthropic_key: str, conservative: bool = True) -> dict:
+async def check_resume(resume_text: str, conservative: bool = True) -> dict:
     """Analyse CV text and return structured quality check results.
 
     conservative=True applies the standard (free-tier) calibration ladder.
     conservative=False applies the paid-tier ladder so strong CVs are not held
     in the 70s — used by the builder pipeline for Plus/Pro users.
     """
-    client = AsyncAnthropic(api_key=anthropic_key)
-
     system = await _resolved("cv_score_quality_system", _SYSTEM)
     prompt = _safe_format(
         "cv_score_quality_prompt",
@@ -487,27 +478,18 @@ async def check_resume(resume_text: str, anthropic_key: str, conservative: bool 
     if not conservative:
         prompt = prompt + _PAID_CALIBRATION
 
-    message = await client.messages.create(
-        model="claude-haiku-4-5-20251001",
-        max_tokens=3500,
+    response = await gateway.complete(
+        system=system, task=prompt, model=settings.light_model, max_tokens=3500,
         # Scoring must be REPEATABLE: the same CV should get the same score.
         # temperature=0 removes sampling randomness (the default ~1.0 made
         # identical CVs swing several points run-to-run).
         temperature=0,
-        system=_cache_system(system),
-        messages=[{"role": "user", "content": prompt}],
     )
     # Lazy import avoids a module-level cycle with the pipeline package.
-    from services.pipeline.telemetry import record_anthropic
-    record_anthropic("claude-haiku-4-5-20251001", "cv_score_quality", message)
-
-    raw = message.content[0].text.strip()
-    # Strip markdown code fences if the model wrapped the JSON
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw)
-
-    return json.loads(raw)
+    from services.pipeline import telemetry
+    from services.pipeline.utils import parse_json_response
+    telemetry.record("cv_score_quality", response)
+    return parse_json_response(response.text)
 
 
 def extract_weak_categories(check_result: dict, score_threshold: int = 85) -> list[dict]:
@@ -603,7 +585,7 @@ EXTRACTION RULES — follow precisely:
 """
 
 
-async def extract_resume_for_preview(resume_text: str, anthropic_key: str) -> dict:
+async def extract_resume_for_preview(resume_text: str) -> dict:
     """Faithfully extract a full structured resume from raw text via a focused LLM call.
 
     Returns a dict with: name, title, email, phone, location, linkedin, summary,
@@ -613,8 +595,6 @@ async def extract_resume_for_preview(resume_text: str, anthropic_key: str) -> di
     Designed to run concurrently with check_resume(). On any failure the caller
     should fall back to extract_full_profile() (the regex parser).
     """
-    client = AsyncAnthropic(api_key=anthropic_key)
-
     system = await _resolved("cv_score_extract_system", _EXTRACT_SYSTEM)
     prompt = _safe_format(
         "cv_score_extract_prompt",
@@ -622,24 +602,17 @@ async def extract_resume_for_preview(resume_text: str, anthropic_key: str) -> di
         resume_text=resume_text[:12000],
     )
 
-    message = await client.messages.create(
-        model="claude-haiku-4-5-20251001",
-        max_tokens=8000,
+    response = await gateway.complete(
+        system=system, task=prompt, model=settings.light_model, max_tokens=8000,
         # Extraction is transcription, not writing — temperature=0 makes it
         # faithful and repeatable (same CV → same extracted preview).
         temperature=0,
-        system=_cache_system(system),
-        messages=[{"role": "user", "content": prompt}],
     )
-    from services.pipeline.telemetry import record_anthropic
-    record_anthropic("claude-haiku-4-5-20251001", "cv_score_extract", message)
-
-    raw = message.content[0].text.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw)
-
-    data = json.loads(raw)
+    # Lazy import avoids a module-level cycle with the pipeline package.
+    from services.pipeline import telemetry
+    from services.pipeline.utils import parse_json_response
+    telemetry.record("cv_score_extract", response)
+    data = parse_json_response(response.text)
 
     # Normalise: guarantee every expected key exists with the right type
     return {
@@ -897,34 +870,3 @@ def _grammar_to_category(data: dict) -> dict:
         ],
         "improvements": [_fmt(i) for i in issues[:25]],
     }
-
-
-async def check_grammar(resume_text: str, anthropic_key: str) -> dict:
-    """Dedicated grammar/spelling proofreading call. Returns a CV-Score category
-    dict (key='grammar') with the specific corrections in `improvements`."""
-    client = AsyncAnthropic(api_key=anthropic_key)
-
-    system = await _resolved("cv_score_grammar_system", _GRAMMAR_SYSTEM)
-    prompt = _safe_format(
-        "cv_score_grammar_prompt",
-        await _resolved("cv_score_grammar_prompt", _GRAMMAR_PROMPT), _GRAMMAR_PROMPT,
-        resume_text=resume_text[:9000],
-    )
-
-    message = await client.messages.create(
-        model="claude-haiku-4-5-20251001",
-        max_tokens=2500,
-        # Proofreading is deterministic work — same text, same corrections.
-        temperature=0,
-        system=_cache_system(system),
-        messages=[{"role": "user", "content": prompt}],
-    )
-    from services.pipeline.telemetry import record_anthropic
-    record_anthropic("claude-haiku-4-5-20251001", "cv_score_grammar", message)
-
-    raw = message.content[0].text.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw)
-
-    return _grammar_to_category(json.loads(raw))

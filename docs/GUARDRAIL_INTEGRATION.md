@@ -1,70 +1,57 @@
 # Guardrail integration: code changes
 
 What we changed in CVTailora (Python, FastAPI) to connect it to the guardrail, for estimating the same work in
-similar projects. Watch only: the guardrail gets a copy of each AI call and blocks nothing.
+similar projects.
 
-**Total: 1 new file (110 lines), 16 lines in 5 existing files, 1 test file (150 lines). No change in the guardrail.**
+**The main step: every AI call goes through one function, `gateway.complete()`.** The guardrail is connected there once,
+so no feature can forget it. A test fails if anyone adds a direct call to an AI vendor.
 
 ## Changes in `backend/`
 
-| # | File | Lines | Change | In another project |
-|---|---|---|---|---|
-| 1 | `services/llm/guardrail.py` | 110, new | Sends the text to the guardrail in the background | Copy, then adapt (see below) |
-| 2 | `config.py` | 7 | Three settings: URL, key, project | Same |
-| 3 | `services/llm/gateway.py` | 2 | Calls the helper after each AI answer | Once for each shared AI function |
-| 4 | `main.py` | 3 | Watches all direct Claude calls from startup | Only if it uses the Anthropic library |
-| 5 | `services/graph/cv_score_graph.py`, `cv_build_graph.py` | 2 each | Groups the checks of one run | Optional, for each multi-step AI job |
-| 6 | `tests/test_guardrail_shadow.py` | 150, new | 12 tests | Copy, then adapt |
+| # | File | Change | In another project |
+|---|---|---|---|
+| 1 | `services/llm/guardrail.py` (about 150 lines, new) | Sends the texts, waits for the decision in enforce mode | Copy, then adapt (see below) |
+| 2 | `services/llm/gateway.py` (4 lines) | Checks the prompt and the answer | Once, in the shared AI function |
+| 3 | `config.py` | Four settings: URL, key, project, mode | Same |
+| 4 | `services/graph/` (runner, store, two flows) | One trace for each run; a stopped run ends and says why | Only for multi-step AI jobs |
+| 5 | `routers/`, `cv_check_flow.py` | Shows the reason instead of a general error; no retry | Wherever errors are caught and replaced |
+| 6 | `tests/test_guardrail.py` | Watching, stopping, guardrail down or slow | Copy, then adapt |
 
-## The code added to existing files
+## Watch or enforce
 
-```python
-# config.py
-guardrail_url: str = ""
-guardrail_key: str = ""
-guardrail_project: str = ""
+| `GUARDRAIL_MODE` | What happens |
+|---|---|
+| `watch` (default) | A copy is checked in the background. Nothing changes for the user |
+| `enforce` | The check runs while the AI works. A stopped text ends the request with a clear message |
 
-# gateway.py, after the AI has answered
-guardrail.watch([cached_context, task], text)
-
-# main.py, at startup
-if guardrail.enabled():
-    guardrail.watch_llm_call()
-
-# cv_score_graph.py and cv_build_graph.py, at the start of a run
-guardrail.start_run(run.run_id)
-```
-
-The remaining lines are imports and comments.
+- What is stopped is chosen on the guardrail's dashboard, under **Go live**. Both switches are needed.
+- If the guardrail is down, or needs more than 10 seconds, the AI call goes on unchecked.
 
 ## What to adapt in the helper
 
 - `_JOB_SECTION`: finds the job advert in our prompts. Replace it with whatever outside text the project uses (web pages,
   uploaded documents), or remove it.
-- `watch_llm_call()`: remove it if the project doesn't use the Anthropic library.
-- The settings import and the logger name.
+- The message in `GuardrailStopped`, the settings import and the logger name.
 
 ## Estimating another project
 
-Count these; they decide the size of the work:
-
 | Question | CVTailora | Effect |
 |---|---|---|
-| How many shared places do AI calls go through? | 2, for all AI calls | About 2 lines each. **No shared place: every AI call needs its own line, so this is the biggest cost** |
-| Which AI libraries does it use? | OpenRouter over HTTP, Anthropic | Each further library needs its own hook |
+| How many places call an AI? | 17 besides the gateway | **The biggest cost.** Each one moves to the shared function first |
 | Does it stream answers? | No | Extra work: collect the full answer first. Not built yet |
-| Is the code async Python? | Yes | If not, the helper's background sending must be rewritten |
+| Is the code async Python? | Yes | If not, the helper must be rewritten |
 | Does outside text go into prompts? | Job adverts | One rule for each kind of text |
-| Must it block, not only watch? | No | Extra work: wait for the result and handle a refusal. Not built yet |
+| Must it block, not only watch? | Yes | Each place that catches errors must let the refusal through |
 
 | Size | Project looks like |
 |---|---|
-| Small | Async Python, one or two shared places, watch only (CVTailora) |
-| Medium | AI calls spread around the code, several AI libraries, or not async |
-| Large | Streaming, blocking, or not Python (the helper must be written again) |
+| Small | Async Python, one shared AI function, watch only |
+| Medium | AI calls spread around the code, or it must block (CVTailora) |
+| Large | Streaming, or not Python |
 
 ## Setup without code, for each project
 
 1. Guardrail dashboard: add the organisation and project, choose the rules, make a key.
 2. Hosting: set `GUARDRAIL_URL`, `GUARDRAIL_KEY` and `GUARDRAIL_PROJECT`.
 3. Run one AI feature and check that it shows under **Calls**.
+4. To block: choose what to stop under **Go live**, then set `GUARDRAIL_MODE=enforce`.

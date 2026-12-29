@@ -37,6 +37,7 @@ from bson import ObjectId
 
 from database import get_db
 from config import settings
+from services.llm.gateway import use_tier
 from services.pipeline import telemetry
 from services.graph.cv_build_graph import run_cv_build_graph
 from services import generation_jobs as gen_jobs
@@ -65,7 +66,7 @@ _job_analyzer = JobAnalyzerAgent()
 # engine's Verification Agent + decomposition instead.
 def _enabled_evaluators_for_tier(user_tier: str) -> dict[str, bool]:
     """Per-tier evaluator flags. Single-model: cv_score only."""
-    return {"cv_score": bool(settings.anthropic_api_key)}
+    return {"cv_score": bool(settings.openrouter_api_key)}
 
 
 def _profile_to_text(user_profile: dict) -> str:
@@ -177,7 +178,7 @@ async def _original_cv_score(db, resume_text: str, conservative: bool = True) ->
             pass
     try:
         from services.resume_checker_service import check_resume
-        result = await check_resume(resume_text, settings.anthropic_api_key, conservative=conservative)
+        result = await check_resume(resume_text, conservative=conservative)
         return int(result.get("overall_score", 0) or 0)
     except Exception:
         return 0
@@ -262,6 +263,7 @@ def is_recoverable_failure(exc: Exception) -> bool:
 async def run_full_generation(session_id: str, extra_instr: str, user: dict | None, input_hash: str) -> None:
     """Background wrapper: run the pipeline; auto-retry recoverable failures
     from the last checkpoint; mark the job complete/failed."""
+    use_tier((user or {}).get("tier"))   # a job resumed after a restart has no request to take it from
     db = get_db()
     for attempt in range(1, _MAX_JOB_ATTEMPTS + 1):
         try:

@@ -23,7 +23,7 @@ from typing import Awaitable, Callable, Optional
 
 from config import settings
 from services.llm import guardrail
-from services.llm.gateway import active_model
+from services.llm.gateway import active_model, use_tier
 
 from . import store, tier_rules
 from .agents import make_section_generator
@@ -137,6 +137,7 @@ def _resume_text_for_scoring(resume: dict) -> str:
     return "\n".join(lines).strip()
 
 
+@store.records_stop
 async def run_cv_build_graph(
     resume_text: str,
     job_description: str = "",
@@ -165,6 +166,7 @@ async def run_cv_build_graph(
     per-run cost cap. Explicit pass_threshold/max_iterations override the tier
     values (used by tests); the cost cap always comes from the tier.
     """
+    use_tier(tier)
     run = GraphRun(
         run_id=run_id or uuid.uuid4().hex, kind="cv_build",
         model=active_model(), tier=tier, session_id=session_id,

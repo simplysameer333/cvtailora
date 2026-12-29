@@ -20,9 +20,9 @@ Each paragraph is plain text — no markdown, no HTML. The frontend renders them
 from __future__ import annotations
 import json
 import logging
-import re
 from services.contact_guard import remove_foreign_links
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
 from services.engagement_context import (
@@ -84,22 +84,8 @@ async def generate_cover_letter(
     omitted it is built here. ``role_override`` re-targets the letter at a corrected role.
     The returned dict includes ``detected_role`` for display in the UI.
     """
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY not set")
-
     if context is None:
         context = await build_engagement_context(resume_text, job_description, user_profile, role_override)
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model=settings.generator_model,
-        api_key=settings.anthropic_api_key,
-        max_tokens=1200,
-        timeout=60,
-        max_retries=2,
-    )
 
     name = user_profile.get("full_name") or ""
     target_role = user_profile.get("target_role") or ""
@@ -123,13 +109,11 @@ async def generate_cover_letter(
     )
 
     system = (await get_override("cover_letter_system")) or _SYSTEM
-    response = await llm.ainvoke([SystemMessage(content=with_data_rule(system)), HumanMessage(content=content)])
-    raw = response.content.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\n?", "", raw)
-        raw = re.sub(r"\n?```$", "", raw)
-
-    data = remove_foreign_links(json.loads(raw), f"{resume_text}\n{json.dumps(user_profile, default=str)}")
+    response = await gateway.complete(
+        system=system, task=content, model=settings.writing_model,
+        max_tokens=1200,
+    )
+    data = remove_foreign_links(parse_json_response(response.text), f"{resume_text}\n{json.dumps(user_profile, default=str)}")
 
     # Build full plain text version
     paragraphs = [

@@ -45,6 +45,8 @@ async def session_salary_benchmark(session_id: str, _user: dict = Depends(get_cu
             {"$set": {"salary_benchmark": result}},
         )
         return result
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("[salary] Failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Salary benchmark failed. Please try again.")
@@ -80,6 +82,8 @@ async def standalone_salary_estimate(
         result = await estimate_salary(body.job_description)
         await charge_estimate(get_db(), _user, "salary")
         return result
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("[salary] Standalone estimate failed: %s", exc)
         raise HTTPException(500, "Salary benchmark failed. Please try again.")

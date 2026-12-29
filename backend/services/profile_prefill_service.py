@@ -18,10 +18,8 @@ import json
 import logging
 import re
 
-from services.llm.untrusted import DATA_RULE
-from anthropic import AsyncAnthropic
-
 from config import settings
+from services.llm.gateway import gateway
 from services.pipeline import telemetry
 
 logger = logging.getLogger("cvtailora")
@@ -78,18 +76,13 @@ def extract_json_object(raw: str) -> dict:
 async def _extract(prompt: str, resume_text: str, text_cap: int,
                    max_tokens: int, agent: str) -> dict:
     """One prefill call: LLM → telemetry → validated JSON dict ({} on failure)."""
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-    msg = await client.messages.create(
-        model=settings.anthropic_evaluator_model,
-        max_tokens=max_tokens,
-        system=DATA_RULE.strip(),
-        messages=[{"role": "user", "content": f"{prompt}\n\nResume:\n{resume_text[:text_cap]}"}],
+    result = await gateway.complete(
+        system="", task=f"{prompt}\n\nResume:\n{resume_text[:text_cap]}",
+        model=settings.writing_model, max_tokens=max_tokens,
     )
-    telemetry.record_anthropic(settings.anthropic_evaluator_model, agent, msg)
-    usage = getattr(msg, "usage", None)
-    logger.info("[prefill] %s in_tok=%s out_tok=%s", agent,
-                getattr(usage, "input_tokens", "?"), getattr(usage, "output_tokens", "?"))
-    return extract_json_object(msg.content[0].text)
+    telemetry.record(agent, result)
+    logger.info("[prefill] %s in_tok=%s out_tok=%s", agent, result.input_tokens, result.output_tokens)
+    return extract_json_object(result.text)
 
 
 async def prefill_contact_fields(resume_text: str) -> dict:

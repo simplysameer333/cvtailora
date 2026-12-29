@@ -16,7 +16,7 @@ import uuid
 from typing import Optional
 
 from services.llm import guardrail
-from services.llm.gateway import active_model
+from services.llm.gateway import active_model, use_tier
 
 from . import store, tier_rules
 from .agents import make_refiner
@@ -57,6 +57,7 @@ def _fold_refine_node(run: GraphRun, tmp: GraphRun, results: dict) -> str:
     return content.get("resume_text", "")
 
 
+@store.records_stop
 async def run_cv_score_graph(
     resume_text: str,
     job_description: str = "",
@@ -73,6 +74,7 @@ async def run_cv_score_graph(
     llm=None,
 ) -> GraphRun:
     """Run the CV Score graph+loop and return the completed GraphRun."""
+    use_tier(tier)
     run = GraphRun(run_id=run_id or uuid.uuid4().hex, kind="cv_score",
                    model=active_model(), tier=tier, session_id=session_id,
                    user_id=user_id, input_hash=input_hash, status="running")

@@ -10,10 +10,13 @@ db or we fall back to get_db(); never use `db or get_db()`.
 """
 from __future__ import annotations
 
+import functools
 import logging
+import uuid
 from typing import Optional
 
 from database import get_db
+from services.llm.guardrail import GuardrailStopped
 from .state import GraphRun
 
 logger = logging.getLogger("cvtailora.graph")
@@ -35,6 +38,21 @@ async def fail(run: GraphRun, error: str, *, persist: bool, db=None) -> None:
     if persist:
         await save(run, db)
     raise RuntimeError(error)
+
+
+def records_stop(graph):
+    """Decorator for a graph flow: when the guardrail stops it, the stored run says so
+    instead of staying "running" for whoever polls it."""
+    @functools.wraps(graph)
+    async def wrapped(*args, run_id: Optional[str] = None, persist: bool = True, db=None, **kwargs):
+        run_id = run_id or uuid.uuid4().hex
+        try:
+            return await graph(*args, run_id=run_id, persist=persist, db=db, **kwargs)
+        except GuardrailStopped as exc:
+            if persist:
+                await _col(db).update_one({"_id": run_id}, {"$set": {"status": "failed", "error": exc.detail}})
+            raise
+    return wrapped
 
 
 async def save(run: GraphRun, db=None) -> None:

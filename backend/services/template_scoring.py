@@ -148,9 +148,9 @@ def tier_for_score(score: int) -> str:
     return "free"
 
 
-async def score_template_html(html: str, anthropic_key: str) -> int:
+async def score_template_html(html: str) -> int:
     """Render the gold résumé into the template and return its CV-Score (0–100)."""
     from services.resume_checker_service import check_resume
     text = render_gold_text(html)
-    result = await check_resume(text, anthropic_key)
+    result = await check_resume(text)
     return int(result.get("overall_score", 0) or 0)

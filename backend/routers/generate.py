@@ -123,6 +123,8 @@ async def generate(
                 key_skills=key_skills,
                 sample_cv_text=sample_cv_text,
             )
+        except HTTPException:
+            raise
         except Exception as exc:
             logger.warning("[generate] Section regeneration failed: %s", exc)
             raise HTTPException(500, "Section regeneration failed. Please try again.")
@@ -398,6 +400,8 @@ async def skill_gaps(session_id: str, user: dict | None = Depends(get_optional_u
             {"$set": {"skill_gaps": result}},
         )
         return result
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("[skill_gaps] Failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Skill gap analysis failed. Please try again.")
@@ -435,6 +439,8 @@ async def fit_score(session_id: str, user: dict | None = Depends(get_optional_us
             {"$set": {"fit_score": result}},
         )
         return result
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.warning("[fit_score] Failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Fit scoring failed. Please try again.")

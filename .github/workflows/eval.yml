@@ -38,8 +38,6 @@ jobs:
       - name: Run the test suite (graph engine + pipeline)
         working-directory: backend
         env:
-          # A dummy key satisfies config (no real calls — tests inject a fake gateway).
-          ANTHROPIC_API_KEY: ci-dummy-key
           MONGODB_URI: mongodb://localhost/ci
           PYTHONIOENCODING: utf-8
         run: python -m pytest tests/ -q

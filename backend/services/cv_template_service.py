@@ -6,8 +6,8 @@ AI-engineering practice baked in (see memory: project-ai-engineering-standards):
                  generation BEFORE it can be saved (pure, unit-testable).
   • Context    — one focused system prompt stating the exact placeholder contract
                  + a single reference template (few-shot). One call, one purpose.
-  • Optimize   — static system prompt sent with Anthropic prompt caching
-                 (`cache_control`); bounded max_tokens; low temperature.
+  • Optimize   — static system prompt sent with prompt caching (by the gateway);
+                 bounded max_tokens; low temperature.
   • Monitoring — structured telemetry log per generation (model, latency, tokens,
                  validation result).
 """
@@ -16,18 +16,14 @@ from __future__ import annotations
 import json
 import logging
 import re
-import time
 from datetime import datetime
-
-from anthropic import AsyncAnthropic
 
 from config import settings
 from services.cv_template_seed_data import BUILTIN_TEMPLATES
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 
 logger = logging.getLogger("cvtailora.cv_templates")
-
-# Generation uses a capable model — authoring HTML/CSS is a creative task.
-_GEN_MODEL = settings.anthropic_evaluator_model  # Sonnet
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -198,11 +194,6 @@ REFERENCE (a valid template you can learn structure from — do NOT copy verbati
 """ + _REFERENCE_HTML
 
 
-def _system_blocks() -> list[dict]:
-    # Prompt caching: the system prompt is large + static → cache it.
-    return [{"type": "text", "text": _GEN_SYSTEM, "cache_control": {"type": "ephemeral"}}]
-
-
 class TemplateGenerationError(Exception):
     """Raised when generation fails or the output fails the eval gate."""
 
@@ -211,8 +202,6 @@ async def generate_template(prompt: str, base_html: str | None = None) -> dict:
     """One dedicated LLM call: author a single template artifact.
     Returns {html, docx_config, suggested_metadata}; raises TemplateGenerationError
     on a failed eval gate."""
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key)
-
     user = f"Design instructions:\n{prompt.strip()}"
     if base_html:
         user += (
@@ -220,38 +209,26 @@ async def generate_template(prompt: str, base_html: str | None = None) -> dict:
             "instructions, keeping the same placeholder contract:\n" + base_html
         )
 
-    t0 = time.monotonic()
-    message = await client.messages.create(
-        model=_GEN_MODEL,
-        max_tokens=8000,
-        temperature=0.4,
-        system=_system_blocks(),
-        messages=[{"role": "user", "content": user}],
+    result = await gateway.complete(
+        system=_GEN_SYSTEM, task=user, model=settings.writing_model,
+        max_tokens=8000, temperature=0.4,
     )
-    latency_ms = int((time.monotonic() - t0) * 1000)
-
-    raw = message.content[0].text.strip()
-    if raw.startswith("```"):
-        raw = re.sub(r"^```(?:json)?\s*", "", raw)
-        raw = re.sub(r"\s*```$", "", raw)
 
     try:
-        data = json.loads(raw)
+        data = parse_json_response(result.text)
     except json.JSONDecodeError as e:
-        logger.warning("cv_template.generate parse_error latency_ms=%s err=%s", latency_ms, e)
+        logger.warning("cv_template.generate parse_error latency_ms=%s err=%s", result.latency_ms, e)
         raise TemplateGenerationError("Model did not return valid JSON. Try again or refine the prompt.")
 
     html = str(data.get("html") or "")
     errors = validate_template_html(html)
 
-    usage = getattr(message, "usage", None)
     # ── Monitoring: structured telemetry for every generation ────────────────────
     logger.info(
         "cv_template.generate model=%s latency_ms=%s in_tok=%s out_tok=%s "
         "cache_read=%s valid=%s errors=%s",
-        _GEN_MODEL, latency_ms,
-        getattr(usage, "input_tokens", "?"), getattr(usage, "output_tokens", "?"),
-        getattr(usage, "cache_read_input_tokens", "?"),
+        result.model, result.latency_ms, result.input_tokens, result.output_tokens,
+        result.cache_read_tokens,
         not errors, errors or "-",
     )
 
@@ -280,7 +257,7 @@ def _serialize(doc: dict) -> dict:
     return {k: doc.get(k) for k in _PUBLIC_FIELDS}
 
 
-async def recompute_quality_scores(db, anthropic_key: str) -> list[dict]:
+async def recompute_quality_scores(db) -> list[dict]:
     """Score every template against the gold résumé and store the result.
 
     Each template's `quality_score` is the CV-Score of a fixed strong résumé
@@ -294,7 +271,7 @@ async def recompute_quality_scores(db, anthropic_key: str) -> list[dict]:
     docs = await db.cv_templates.find({}).to_list(length=200)
     for doc in docs:
         try:
-            score = await score_template_html(doc.get("html", ""), anthropic_key)
+            score = await score_template_html(doc.get("html", ""))
             tier = tier_for_score(score)
             await db.cv_templates.update_one(
                 {"key": doc["key"]},

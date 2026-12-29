@@ -20,12 +20,13 @@ import traceback
 import uuid
 from datetime import datetime
 
-from config import settings
 from database import get_db
 from services import generation_jobs as jobs
 from services.audit import log_audit
 from services.email_service import send_error_alert
 from services.graph.cv_score_graph import run_cv_score_graph
+from services.llm.gateway import use_tier
+from services.llm.guardrail import GuardrailStopped
 from services.resume_checker_service import (
     extract_contact_regex,
     extract_resume_for_preview,
@@ -47,11 +48,15 @@ def job_key(text_hash: str) -> str:
 async def run_cv_check_job(text_hash: str, raw_text: str, file_ext: str, user: dict | None) -> None:
     """Background wrapper: run the analysis; retry recoverable failures from
     the checkpoint; mark the job complete/failed."""
+    use_tier((user or {}).get("tier"))   # a job resumed after a restart has no request to take it from
     db = get_db()
     key = job_key(text_hash)
     for attempt in range(1, _MAX_ATTEMPTS + 1):
         try:
             await _cv_check_body(db, key, text_hash, raw_text, file_ext, user)
+            return
+        except GuardrailStopped as exc:   # the same CV would be stopped again
+            await jobs.fail(db, key, exc.detail)
             return
         except Exception as exc:
             if attempt < _MAX_ATTEMPTS:
@@ -94,7 +99,7 @@ async def _cv_check_body(db, key: str, text_hash: str, raw_text: str,
     # ── Extraction — always runs (needed for the template preview) ────────────
     await jobs.checkpoint(db, key, "extracting your profile")
     extracted_llm_raw = (await asyncio.gather(
-        extract_resume_for_preview(raw_text, settings.anthropic_api_key),
+        extract_resume_for_preview(raw_text),
         return_exceptions=True,
     ))[0]
     grammar_raw = None   # grammar already scored inside the graph

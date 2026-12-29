@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
+from services.llm.guardrail import GuardrailStopped
+
 from .state import EvalResult, GraphEdge, GraphNode, GraphRun, NodeCost
 
 logger = logging.getLogger("cvtailora.graph")
@@ -184,6 +186,9 @@ async def run_graph(
 
     # Gather with return_exceptions so one failed node doesn't cancel siblings;
     # failures are already recorded on their GraphNodes above.
-    await asyncio.gather(*tasks.values(), return_exceptions=True)
+    outcomes = await asyncio.gather(*tasks.values(), return_exceptions=True)
     run.recompute_totals()
+    for outcome in outcomes:
+        if isinstance(outcome, GuardrailStopped):   # not a failed node: the whole run must stop
+            raise outcome
     return results

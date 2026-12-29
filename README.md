@@ -435,12 +435,11 @@ Superadmin-only (`/admin`), grouped by feature: **User Management** (Users · Au
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `ANTHROPIC_API_KEY` | — | **Required.** Claude API key |
+| `OPENROUTER_API_KEY` | — | **Required.** Every AI call goes through OpenRouter |
 | `MONGODB_URI` | — | **Required.** URL-encode special chars in password |
 | `JWT_SECRET` | — | **Required in prod.** Generate: `openssl rand -base64 32` |
 | `DEV_BYPASS_AUTH` | `false` | Skip all auth on localhost |
 | `GOOGLE_CLIENT_ID` | — | Google OAuth client ID |
-| `GOOGLE_CLIENT_SECRET` | — | Google OAuth client secret |
 | `RAPIDAPI_KEY` | — | RapidAPI key for JSearch (job search) |
 | `LINKDAPI_KEY` | — | LinkdAPI key for LinkedIn profile import (free tier at linkdapi.com) |
 | `JSEARCH_CACHE_TTL_S` | `7200` | Seconds to cache job search results (2 hours default) |
@@ -451,20 +450,16 @@ Superadmin-only (`/admin`), grouped by feature: **User Management** (Users · Au
 | `ALERT_SEND_HOUR` | `8` | UTC hour to run daily alert digest (0–23) |
 | `ALERT_MAX_JOBS_PER_EMAIL` | `10` | Max job cards per alert email |
 | `FRONTEND_URL` | — | Used in email footer links |
-| `GENERATOR_MODEL` | `claude-sonnet-4-20250514` | Model for generator + job analyzer |
-| `ANTHROPIC_EVALUATOR_MODEL` | `claude-sonnet-4-20250514` | Claude evaluator model |
-| `OPENAI_EVALUATOR_MODEL` | `gpt-4o-mini` | OpenAI evaluator model |
-| `GOOGLE_EVALUATOR_MODEL` | `gemini-2.5-flash` | Gemini evaluator model |
-| `ANTHROPIC_EVALUATOR_ENABLED` | `true` | Enable Claude evaluator |
-| `OPENAI_EVALUATOR_ENABLED` | `false` | Enable GPT-4o evaluator |
-| `GOOGLE_EVALUATOR_ENABLED` | `false` | Enable Gemini evaluator |
+| `PRIMARY_MODEL` | `anthropic/claude-sonnet-4.5` | CV Score and CV Build |
+| `WRITING_MODEL` | `anthropic/claude-sonnet-4.6` | Cover letter, section rewrite, job analysis, profile, templates |
+| `LIGHT_MODEL` | `anthropic/claude-haiku-4.5` | Scoring, extraction and short lists |
+| `FREE_MODELS` | two `:free` models, then `anthropic/claude-haiku-5.5` | Every AI call of the Free plan and guests, tried in order |
+| `GUARDRAIL_MODE` | `watch` | `enforce`: texts the guardrail stops never reach the user |
 | `PASS_THRESHOLD` | `50` | Min score (0–100) for evaluator pass |
 | `MAX_EVAL_CYCLES` | `3` | Max generator-evaluator iterations |
 | `MAX_AI_CALLS_PER_SESSION` | `10` | Hard per-session AI call cap |
 | `STORAGE_BACKEND` | `local` | `local` or `s3` |
 | `ALLOWED_ORIGINS` | `http://localhost:4000` | CORS origins (comma-separated) |
-| `LANGSMITH_API_KEY` | — | LangSmith API key — enables full LangGraph traces (optional; no-op if absent) |
-| `LANGSMITH_PROJECT` | `cvtailora` | LangSmith project name for trace grouping |
 
 **Frontend env vars:**
 
@@ -572,18 +567,6 @@ so the pipeline always has meaningful improvements to make.
 The job fails if the generated score drops below the original score. Harness reports are saved
 as GitHub Actions artifacts for 30 days. Cost: ~$0.05–0.10 per run.
 
-**Required:** set `ANTHROPIC_API_KEY` as a GitHub repository secret.
-
-### Golden Dataset Export
-
-After a harness session, upload results to a LangSmith golden dataset for LLM-as-a-Judge
-comparison across model/prompt changes:
-
-```bash
-LANGSMITH_API_KEY=sk-lsv2-... \
-  python backend/tests/export_to_langsmith.py /tmp/harness_results/ [--dataset cvtailora-golden]
-```
-
 ---
 
 ## Deployment (Railway)
@@ -601,7 +584,7 @@ LANGSMITH_API_KEY=sk-lsv2-... \
 
 Minimum backend env vars for launch:
 ```
-ANTHROPIC_API_KEY=sk-ant-...
+OPENROUTER_API_KEY=sk-or-...
 MONGODB_URI=mongodb+srv://...
 JWT_SECRET=<openssl rand -base64 32>
 ALLOWED_ORIGINS=https://your-frontend.up.railway.app

@@ -73,6 +73,8 @@ async def generate_interview_prep_for_session(
                 "role": result.get("detected_role", ""),
             })
         return result
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("[interview_prep] Failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Interview prep generation failed. Please try again.")
@@ -114,6 +116,8 @@ async def generate_interview_prep_standalone(
             body.resume_text, body.job_description, role_override=body.role_override,
             question_count=body.question_count, additional_context=body.additional_context,
         )
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("[interview_prep_standalone] Failed: %s", exc)
         raise HTTPException(500, "Interview prep generation failed. Please try again.")

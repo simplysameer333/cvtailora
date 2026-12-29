@@ -10,8 +10,8 @@ Fast and cheap (~$0.001, ~3 s). Result cached on session.
 from __future__ import annotations
 import json
 import logging
-import re
-from services.llm.untrusted import with_data_rule
+from services.llm.gateway import gateway
+from services.pipeline.utils import parse_json_response
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -77,32 +77,17 @@ def _validate(data: dict) -> dict:
 
 async def estimate_salary(job_description: str) -> dict:
     """Estimate salary range from a job description. Returns validated benchmark dict."""
-    if not settings.anthropic_api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY not set")
-
-    from langchain_anthropic import ChatAnthropic
-    from langchain_core.messages import SystemMessage, HumanMessage
-
-    llm = ChatAnthropic(
-        model="claude-haiku-4-5-20251001",
-        api_key=settings.anthropic_api_key,
-        max_tokens=600,
-        timeout=25,
-        max_retries=2,
-    )
-
     content = (
         f"## JOB DESCRIPTION\n{job_description[:4000]}\n\n"
         "Extract salary signals and return the benchmark JSON."
     )
 
     try:
-        response = await llm.ainvoke([SystemMessage(content=with_data_rule(_SYSTEM)), HumanMessage(content=content)])
-        raw = response.content.strip()
-        if raw.startswith("```"):
-            raw = re.sub(r"^```(?:json)?\n?", "", raw)
-            raw = re.sub(r"\n?```$", "", raw)
-        data = json.loads(raw)
+        response = await gateway.complete(
+            system=_SYSTEM, task=content, model=settings.light_model,
+            max_tokens=600,
+        )
+        data = parse_json_response(response.text)
     except json.JSONDecodeError as exc:
         logger.warning("[salary_benchmark] JSON parse error: %s", exc)
         raise

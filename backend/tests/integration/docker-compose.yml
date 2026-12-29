@@ -24,11 +24,9 @@ services:
       GOOGLE_CLIENT_ID: integration
       ALLOWED_ORIGINS: https://www.cvtailora.com
       STORAGE_BACKEND: mongo
-      ANTHROPIC_API_KEY: none
       OPENROUTER_API_KEY: ""
       BREVO_API_KEY: ""
       RAPIDAPI_KEY: ""
-      LANGSMITH_TRACING: "false"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:9000/health')"]
       interval: 3s
