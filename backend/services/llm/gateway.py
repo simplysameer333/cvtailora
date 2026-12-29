@@ -239,7 +239,7 @@ class LLMGateway:
         latency_ms = int((time.monotonic() - started) * 1000)
 
         text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-        await guardrail.stop_if_blocked(checks + guardrail.check_answer(run, text))
+        await guardrail.stop_if_blocked(run, checks + guardrail.check_answer(run, text))
         model = data.get("model") or models[0]   # the one that answered
         fresh_in, out, cread, cwrite = _parse_usage(data.get("usage") or {})
         cost = (data.get("usage") or {}).get("cost")   # what OpenRouter charged

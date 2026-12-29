@@ -38,6 +38,7 @@ from bson import ObjectId
 from database import get_db
 from config import settings
 from services.llm.gateway import use_tier
+from services.llm.guardrail import GuardrailStopped
 from services.pipeline import telemetry
 from services.graph.cv_build_graph import run_cv_build_graph
 from services import generation_jobs as gen_jobs
@@ -471,6 +472,8 @@ async def _generation_body(db, session_id: str, extra_instr: str, user: dict | N
         _timed_out = True
         logger.warning("[generate] graph engine timed out after %ds — using checkpoint best. session=%s",
                        pipeline_timeout, session_id)
+    except GuardrailStopped:   # the user must see why, and a retry would be stopped again
+        raise
     except Exception as exc:
         logger.exception("[generate] graph engine failed for session %s: %s", session_id, exc)
         raise HTTPException(500, "Resume generation failed. Please try again.")

@@ -45,8 +45,8 @@ Deployed 2026-12-27. These need a real login or working AI keys:
 
 Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardrail.py`). See `docs/GUARDRAIL_INTEGRATION.md`.
 
-- [ ] **Owner: turn blocking on.** On the dashboard choose "Stop critical and high issues", then set
-      `GUARDRAIL_MODE=enforce` on the Railway backend. First check a few days of real CVs for false alarms.
+- [ ] **Turn blocking on.** The dashboard is on "Stop critical and high issues" since 2026-12-29. Still to do: push the
+      blocked-user message, then set `GUARDRAIL_MODE=enforce` on the Railway backend and check one CV and one attack.
 - [ ] **Owner:** the Agent review stops working when its daily limit ($2, all organisations together) is used up.
       Texts then go through and are logged as "held, but let through".
 - [ ] Before blocking (guardrail project, rounds 6 and 7 on 2026-12-29): the `secret` rule still flags ordinary advice on

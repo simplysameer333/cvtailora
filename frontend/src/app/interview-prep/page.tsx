@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { showError } from "@/lib/errors";
 import { generateInterviewPrepStandalone, emailInterviewPrep, type InterviewPrepResult } from "@/lib/api";
 import { FiBookOpen, FiChevronDown, FiChevronUp, FiZap, FiRefreshCw, FiMail, FiLoader } from "react-icons/fi";
 import ResumeLibrary from "@/components/ResumeLibrary";
@@ -76,8 +77,8 @@ export default function InterviewPrepPage() {
       );
       setResult(prep);
       setRoleInput(prep.detected_role ?? "");
-    } catch {
-      toast.error("Failed to generate questions — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Failed to generate questions — please try again.");
     } finally {
       setLoading(false);
     }

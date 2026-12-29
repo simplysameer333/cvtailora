@@ -5,6 +5,7 @@ import logging
 
 import httpx
 import pytest
+from bson import ObjectId
 
 from config import settings
 from services.graph import store
@@ -150,6 +151,19 @@ def test_enforce_stops_a_prompt_an_advert_and_an_answer(seen, monkeypatch, step)
     with pytest.raises(guardrail.GuardrailStopped) as stopped:
         asyncio.run(_gateway(monkeypatch).complete(system="s", cached_context=build_corpus(CV, JOB), task="score"))
     assert stopped.value.status_code == 422 and "safety check" in stopped.value.detail
+    assert "support@cvtailora.com" in stopped.value.detail
+
+
+def test_the_user_can_quote_a_reference_that_support_finds_in_the_log(seen, monkeypatch, caplog):
+    _deciding(monkeypatch, lambda _b: "BLOCKED")
+
+    async def go():
+        guardrail.start_run("abcd1234ef567890")
+        await _gateway(monkeypatch).complete(system="s", task=CV)
+    with caplog.at_level(logging.WARNING), pytest.raises(guardrail.GuardrailStopped) as stopped:
+        asyncio.run(go())
+    assert "quote abcd1234." in stopped.value.detail
+    assert "stopped a request: abcd1234ef567890" in caplog.text and "jane.doe" not in caplog.text
 
 
 @pytest.mark.parametrize("outcome", ["SENT", "CHANGED", ""])
@@ -193,7 +207,7 @@ def test_enforce_carries_on_when_the_guardrail_does_not_answer(seen, monkeypatch
 
 class StoppedGateway:
     async def complete(self, **_k):
-        raise guardrail.GuardrailStopped()
+        raise guardrail.GuardrailStopped("run-1234")
 
 
 @pytest.mark.parametrize("graph", [run_cv_score_graph, run_cv_build_graph])
@@ -213,12 +227,43 @@ def test_a_stopped_cv_check_is_not_retried(db, monkeypatch):
 
     async def stopped(*_a, **_k):
         tries.append(1)
-        raise guardrail.GuardrailStopped()
+        raise guardrail.GuardrailStopped("run-1234")
     monkeypatch.setattr(flow, "run_cv_score_graph", stopped)
     db.generation_jobs.docs.append({"_id": 1, "session_id": "cvcheck:h", "status": "running"})
     asyncio.run(flow.run_cv_check_job("h", "CV text", ".pdf", None))
     job = db.generation_jobs.docs[0]
     assert job["status"] == "failed" and "safety check" in job["error"] and len(tries) == 1
+
+
+def test_a_stopped_build_says_why_and_is_not_retried(db, monkeypatch):
+    from services import generation_service as gs
+    tries, sid = [], ObjectId()
+
+    async def stopped(*_a, **_k):
+        tries.append(1)
+        raise guardrail.GuardrailStopped("run-1234")
+    monkeypatch.setattr(gs, "run_cv_build_graph", stopped)
+    db.sessions.docs.append({"_id": sid, "resume_parsed": {"raw_text": CV}, "job_description": ""})
+    db.generation_jobs.docs.append({"_id": 1, "session_id": str(sid), "status": "running"})
+    asyncio.run(gs.run_full_generation(str(sid), "", None, "hash"))
+    job = db.generation_jobs.docs[0]
+    assert job["status"] == "failed" and "safety check" in job["error"] and len(tries) == 1
+
+
+def test_a_stopped_autofix_says_why(monkeypatch):
+    from services import autofix_service
+    failed = []
+
+    async def stopped(*_a):
+        raise guardrail.GuardrailStopped("run-1234")
+
+    async def fail(_db, _session, error):
+        failed.append(error)
+    monkeypatch.setattr(autofix_service, "_run", stopped)
+    monkeypatch.setattr(autofix_service, "get_db", lambda: None)
+    monkeypatch.setattr(autofix_service.autofix_jobs, "fail", fail)
+    asyncio.run(autofix_service.run_autofix("s1", None))
+    assert len(failed) == 1 and "safety check" in failed[0]
 
 
 def test_a_web_request_shows_the_reason(client, monkeypatch):

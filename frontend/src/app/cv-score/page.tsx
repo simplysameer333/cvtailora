@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useDropzone } from "react-dropzone";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { showError } from "@/lib/errors";
 import {
   FiUploadCloud, FiFile, FiZap, FiShield, FiTarget, FiStar,
   FiAlertCircle, FiArrowRight, FiCheckSquare,
@@ -224,8 +225,7 @@ export default function CvScorePage() {
         setTimeout(() => document.getElementById("checker-results")?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
       }
     } catch (err: unknown) {
-      const msg = (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
-      toast.error(msg ?? "Analysis failed. Please try again.");
+      showError(err, "Analysis failed. Please try again.");
     } finally {
       setLoading(false);
     }

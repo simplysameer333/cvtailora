@@ -22,7 +22,7 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 | `GUARDRAIL_MODE` | What happens |
 |---|---|
 | `watch` (default) | A copy is checked in the background. Nothing changes for the user |
-| `enforce` | The check runs while the AI works. A blocked text ends the request with a clear message. A held text (the AI review was unsure or gave no answer) goes through and is logged |
+| `enforce` | The check runs while the AI works. A blocked text ends the request with a message that names the support address and a reference; support finds the reference in the log (`[guardrail] stopped a request`). A held text (the AI review was unsure or gave no answer) goes through and is logged |
 
 - What is stopped is chosen on the guardrail's dashboard, under **Go live**. Both switches are needed.
 - If the guardrail is down, or needs more than 10 seconds, the AI call goes on unchecked.
@@ -31,7 +31,7 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 
 - `_JOB_SECTION`: finds the job advert in our prompts. Replace it with whatever outside text the project uses (web pages,
   uploaded documents), or remove it.
-- The message in `GuardrailStopped`, the settings import and the logger name.
+- The message and support address in `GuardrailStopped`, the settings import and the logger name.
 
 ## Estimating another project
 

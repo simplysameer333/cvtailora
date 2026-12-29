@@ -2,6 +2,7 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { errorText, showError } from "@/lib/errors";
 import {
   generateResume,
   runAutofix,
@@ -199,7 +200,7 @@ export default function PreviewPage() {
         toast.success(section ? `${section} regenerated!` : "Resume generated!");
       }
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } }; code?: string; message?: string; sessionExpired?: boolean };
+      const e = err as { code?: string; message?: string; sessionExpired?: boolean };
       if (e?.sessionExpired) {
         // Expired session — retrying the same session would just 404 again, so
         // send the user to start a fresh one instead of offering "Try again".
@@ -208,11 +209,10 @@ export default function PreviewPage() {
           "Your builder session expired — sessions are kept for 24 hours. Start a new resume to continue.",
         );
       } else {
-        const detail = e?.response?.data?.detail;
         const isTimeout = e?.code === "ECONNABORTED" || e?.message?.includes("timeout");
-        const msg = detail
-          ?? (isTimeout ? "Generation timed out — the AI is taking longer than usual. Please try again." : "Resume generation failed. Please try again.");
-        setGenerationError(msg);
+        setGenerationError(errorText(err, isTimeout
+          ? "Generation timed out — the AI is taking longer than usual. Please try again."
+          : "Resume generation failed. Please try again."));
       }
     } finally {
       setLoading(false);
@@ -314,8 +314,7 @@ export default function PreviewPage() {
         );
       }
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { detail?: string } }; message?: string };
-      toast.error(e?.response?.data?.detail ?? e?.message ?? "Auto-fix failed. Please try again.");
+      showError(err, "Auto-fix failed. Please try again.");
     } finally {
       setAutofixLoading(false);
     }
@@ -329,8 +328,8 @@ export default function PreviewPage() {
       const result = await generateCoverLetter(sessionId);
       setCoverLetter(result);
       toast.success("Cover letter generated!");
-    } catch {
-      toast.error("Could not generate cover letter — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Could not generate cover letter — please try again.");
     } finally {
       setCoverLetterLoading(false);
     }
@@ -345,8 +344,8 @@ export default function PreviewPage() {
       const result = await generateInterviewPrep(sessionId);
       setInterviewPrep(result);
       toast.success("Interview questions ready!");
-    } catch {
-      toast.error("Could not generate interview prep — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Could not generate interview prep — please try again.");
     } finally {
       setInterviewPrepLoading(false);
     }

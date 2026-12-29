@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { showError } from "@/lib/errors";
 import { generateCoverLetterStandalone, type CoverLetterResult } from "@/lib/api";
 import { FiMail, FiCopy, FiCheck, FiRefreshCw, FiZap } from "react-icons/fi";
 import ResumeLibrary from "@/components/ResumeLibrary";
@@ -94,8 +95,8 @@ export default function CoverLetterPage() {
       const cl = await generateCoverLetterStandalone(resumeText, jobDescription, roleOverride);
       setResult(cl);
       setRoleInput(cl.detected_role ?? "");
-    } catch {
-      toast.error("Failed to generate cover letter — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Failed to generate cover letter — please try again.");
     } finally {
       setLoading(false);
     }

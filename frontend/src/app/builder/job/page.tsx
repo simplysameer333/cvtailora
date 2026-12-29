@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { showError } from "@/lib/errors";
 import { saveJobDescription, checkFit, getSalaryBenchmark, type FitScoreResult, type SalaryBenchmarkResult, type FitImprovementAction } from "@/lib/api";
 import { getSessionId } from "@/lib/session";
 import { useStepGuard } from "@/lib/stepGuard";
@@ -217,8 +218,8 @@ export default function JobPage() {
       await saveJobDescription(sessionId, jd);
       const result = await checkFit(sessionId);
       setFitResult(result);
-    } catch {
-      toast.error("Could not analyse fit — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Could not analyse fit — please try again.");
     } finally {
       setFitLoading(false);
     }
@@ -233,8 +234,8 @@ export default function JobPage() {
       await saveJobDescription(sessionId, jd);
       const result = await getSalaryBenchmark(sessionId);
       setSalaryResult(result);
-    } catch {
-      toast.error("Could not estimate salary — please try again.");
+    } catch (err: unknown) {
+      showError(err, "Could not estimate salary — please try again.");
     } finally {
       setSalaryLoading(false);
     }

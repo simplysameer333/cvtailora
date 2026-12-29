@@ -26,6 +26,8 @@ _MAX_WAITING = 200
 _TIMEOUT_SECONDS = 20
 # The longest a user waits for a decision in enforce mode; after it the AI call goes on unchecked.
 _MAX_DECISION_SECONDS = 10
+# The address the website shows (frontend/src/lib/config.ts); settings.support_email is where our own alerts go.
+_SUPPORT = "support@cvtailora.com"
 
 # Every prompt puts the job advert under one of these headings. It is third-party text,
 # so it is checked as such; the rest of the prompt is checked as the user's input.
@@ -42,9 +44,10 @@ _failing = False
 class GuardrailStopped(HTTPException):
     """The guardrail stopped a text. A 4xx, so jobs report it instead of retrying."""
 
-    def __init__(self) -> None:
-        super().__init__(422, "Our safety check stopped this request. Please remove any instructions "
-                              "to an AI, commands or passwords from your CV and the job advert, then try again.")
+    def __init__(self, reference: str) -> None:
+        super().__init__(422, "Our safety check found a problem in what you tried, so we stopped it. Please remove "
+                              "any instructions to an AI, commands or passwords from your CV and the job advert, "
+                              f"then try again. For help, contact {_SUPPORT} and quote {reference}.")
 
 
 def enabled() -> bool:
@@ -94,7 +97,7 @@ def _send(run: tuple[str, dict], texts: list[tuple[str, str, dict]]) -> list[asy
     return tasks
 
 
-async def stop_if_blocked(checks: list[asyncio.Task]) -> None:
+async def stop_if_blocked(run: tuple[str, dict], checks: list[asyncio.Task]) -> None:
     """In enforce mode, wait for these checks and raise if one of the texts must not go on."""
     if settings.guardrail_mode != "enforce" or not checks:
         return
@@ -102,7 +105,9 @@ async def stop_if_blocked(checks: list[asyncio.Task]) -> None:
     if late:
         logger.warning("[guardrail] no decision in time, the AI call goes on")
     if any(task.result() == "BLOCKED" for task in done):
-        raise GuardrailStopped()
+        # The user quotes the start of the trace id; support finds the whole one here and on the dashboard.
+        logger.warning("[guardrail] stopped a request: %s", run[0])
+        raise GuardrailStopped(run[0][:8])
 
 
 async def _check(body: dict) -> str:
