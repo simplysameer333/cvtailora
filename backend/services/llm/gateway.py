@@ -30,6 +30,7 @@ import httpx
 
 from config import settings
 
+from . import guardrail
 from .untrusted import with_data_rule
 
 logger = logging.getLogger("cvtailora.llm")
@@ -197,6 +198,7 @@ class LLMGateway:
         latency_ms = int((time.monotonic() - started) * 1000)
 
         text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+        guardrail.watch([cached_context, task], text)
         fresh_in, out, cread, cwrite = _parse_usage(data.get("usage") or {})
         cost = estimate_cost(model, fresh_in, out, cread, cwrite)
         if cread == 0 and cached_context:

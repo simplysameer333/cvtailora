@@ -22,6 +22,7 @@ import uuid
 from typing import Awaitable, Callable, Optional
 
 from config import settings
+from services.llm import guardrail
 from services.llm.gateway import active_model
 
 from . import store, tier_rules
@@ -169,6 +170,7 @@ async def run_cv_build_graph(
         model=active_model(), tier=tier, session_id=session_id,
         user_id=user_id, input_hash=input_hash, status="running",
     )
+    guardrail.start_run(run.run_id)
     corpus = build_build_corpus(resume_text, profile_text, job_description, key_skills)
     # Page budget is a stable per-run constraint — append to the cached corpus so
     # every section worker sees it without an uncached-prompt change.

@@ -15,6 +15,7 @@ from __future__ import annotations
 import uuid
 from typing import Optional
 
+from services.llm import guardrail
 from services.llm.gateway import active_model
 
 from . import store, tier_rules
@@ -75,6 +76,7 @@ async def run_cv_score_graph(
     run = GraphRun(run_id=run_id or uuid.uuid4().hex, kind="cv_score",
                    model=active_model(), tier=tier, session_id=session_id,
                    user_id=user_id, input_hash=input_hash, status="running")
+    guardrail.start_run(run.run_id)
     loop = tier_rules.loop_controller_for(tier)
     if pass_threshold is not None or max_iterations is not None:
         loop = LoopController(

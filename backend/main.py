@@ -28,6 +28,7 @@ from routers.salary import router as salary_router
 from routers.graph_runs import router as graph_runs_router
 from services.alert_scheduler import start_scheduler, stop_scheduler
 from services import tier_config_service
+from services.llm import guardrail
 
 logger = logging.getLogger("cvtailora")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -67,6 +68,8 @@ async def lifespan(app: FastAPI):
     await ensure_usage_indexes(get_db())
     from services.agent_memory import ensure_seed as ensure_agent_memory
     await ensure_agent_memory(get_db())
+    if guardrail.enabled():
+        guardrail.watch_anthropic()
     start_scheduler()
     # Durable jobs: resume any generation/CV-check run orphaned by the previous
     # process (boot sweep + a periodic re-sweep for runs nobody is polling).

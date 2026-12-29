@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     # Optional attribution headers OpenRouter surfaces on its dashboard.
     openrouter_referer: str = "https://cvtailora.com"
     openrouter_title: str = "CVTailora"
+    # ── Hosted guardrail (guradrail-framework), shadow mode ───────────────────
+    # A copy of every AI call goes there for checking. Off until url and key are set.
+    guardrail_url: str = ""
+    guardrail_key: str = ""
+    # Project id on the guardrail's dashboard; blank uses the organisation's General project.
+    guardrail_project: str = ""
+
     # Max LLM sub-agents running concurrently in one graph run. The fan-out
     # (per-section generators, per-category checkers) issues many BLOCKING LLM
     # calls; this bounds how many are in flight at once so we don't hammer the

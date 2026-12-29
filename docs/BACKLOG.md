@@ -1,6 +1,6 @@
 # Backlog — pending and future work
 
-The single list of what is **not done yet**. Last updated: 2026-12-27.
+The single list of what is **not done yet**. Last updated: 2026-12-29.
 
 - Loaded into every AI session through `CLAUDE.md` / `AGENTS.md`, so keep entries short.
 - When an item ships, delete it here (git keeps the history). When work is deferred, add it here.
@@ -39,9 +39,14 @@ Deployed 2026-12-27. These need a real login or working AI keys:
 - [ ] Pillow `CVE-2026-137940`: upgrade when a fix is released. Only affects `ImageMath`, which we don't use.
 - [ ] Admin screen for `system_config.rate_limits`; today it is editable through the admin API only.
 
-## 4. Guardrail integration — on hold
+## 4. Guardrail integration — watch only
 
-- [ ] Integrate the owner's Java `guradrail-framework` once it has a stable version. Don't start before the owner says so.
+The helper (`backend/services/llm/guardrail.py`) sends a copy of every AI call to `guradrail-framework` and changes nothing.
+
+- [ ] **Owner:** set `GUARDRAIL_URL`, `GUARDRAIL_KEY` (a new key, not the test one) and `GUARDRAIL_PROJECT` on the
+      Railway backend, then run one CV Score and check it shows under Calls on the guardrail dashboard.
+- [ ] Review false alarms after a week or two of real use.
+- [ ] Blocking: needs code here, and a guardrail setting that leaves personal data in CVs alone.
 
 ## 5. Product and infrastructure ideas
 
