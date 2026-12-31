@@ -12,7 +12,7 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 |---|---|---|---|
 | 1 | `services/llm/guardrail.py` (about 150 lines, new) | Sends the texts, waits for the decision in enforce mode | Copy, then adapt (see below) |
 | 2 | `services/llm/gateway.py` (4 lines) | Checks the prompt and the answer | Once, in the shared AI function |
-| 3 | `config.py` | Four settings: URL, key, project, mode | Same |
+| 3 | `config.py` | Five settings: URL, key, project, mode, checks on or off | Same |
 | 4 | `services/graph/` (runner, store, two flows) | One trace for each run; a stopped run ends and says why | Only for multi-step AI jobs |
 | 5 | `routers/`, `cv_check_flow.py` | Shows the reason instead of a general error; no retry | Wherever errors are caught and replaced |
 | 6 | `tests/test_guardrail.py` | Watching, stopping, guardrail down or slow | Copy, then adapt |
@@ -21,10 +21,11 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 
 | `GUARDRAIL_MODE` | What happens |
 |---|---|
-| `watch` (default) | A copy is checked in the background. Nothing changes for the user |
+| `shadow` (default; `watch` is our older name for it) | A copy is checked in the background. Nothing changes for the user |
 | `enforce` | The check runs while the AI works. A blocked text ends the request with a message that names the support address and a reference; support finds the reference in the log (`[guardrail] stopped a request`). A held text (the AI review was unsure or gave no answer) goes through and is logged |
 
 - What is stopped is chosen on the guardrail's dashboard, under **Go live**. Both switches are needed.
+- `GUARDRAIL_CHECKS_ENABLED=false` switches all checks off. The dashboard has the same switch for each project; checks run only when both are on.
 - If the guardrail is down, or needs more than 10 seconds, the AI call goes on unchecked.
 
 ## What to adapt in the helper
@@ -48,6 +49,18 @@ so no feature can forget it. A test fails if anyone adds a direct call to an AI 
 | Small | Async Python, one shared AI function, watch only |
 | Medium | AI calls spread around the code, or it must block (CVTailora) |
 | Large | Streaming, or not Python |
+
+## Compared with the guardrail's own guide
+
+Checked against its version of 2026-12-31 (`docs/integrate.md` there). Two choices differ on purpose:
+
+| Case in enforce mode | Its guide | CVTailora |
+|---|---|---|
+| Held text, or no answer from the guardrail | Stop | Goes on and is logged, so an outage stops no user (owner, 2026-12-29) |
+| Personal data in the answer of the check | Use the masked text | Ignored: a CV needs its contact details |
+
+Not used: its ready-made Python client (it cannot tell a job advert from the user's text), session ids (we have no
+conversations) and traces for evals.
 
 ## Setup without code, for each project
 

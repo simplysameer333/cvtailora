@@ -41,8 +41,10 @@ class Settings(BaseSettings):
     guardrail_key: str = ""
     # Project id on the guardrail's dashboard; blank uses the organisation's General project.
     guardrail_project: str = ""
-    # watch: only recorded. enforce: a text the guardrail stops never reaches the user.
-    guardrail_mode: Literal["watch", "enforce"] = "watch"
+    # shadow: only recorded ("watch" is our older name for it). enforce: a text the guardrail stops never reaches the user.
+    guardrail_mode: Literal["shadow", "watch", "enforce"] = "shadow"
+    # false: nothing is checked, whatever else is set. The dashboard has the same switch for each project.
+    guardrail_checks_enabled: bool = True
 
     # Max LLM sub-agents running concurrently in one graph run. The fan-out
     # (per-section generators, per-category checkers) issues many BLOCKING LLM

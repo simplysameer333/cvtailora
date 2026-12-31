@@ -50,8 +50,9 @@ def _bodies(checks):
     return [(b["direction"], b["content"].strip()) for _h, b in checks]
 
 
-def test_off_without_a_key(seen, monkeypatch):
-    monkeypatch.setattr(settings, "guardrail_key", "")
+@pytest.mark.parametrize("setting, value", [("guardrail_key", ""), ("guardrail_checks_enabled", False)])
+def test_off_without_a_key_or_when_switched_off(seen, monkeypatch, setting, value):
+    monkeypatch.setattr(settings, setting, value)
 
     async def go():
         _watch([CV], "answer")
@@ -187,9 +188,11 @@ def test_enforce_lets_a_held_text_through_and_logs_it(seen, monkeypatch, caplog)
     assert "jane.doe" not in caplog.text
 
 
-def test_watching_never_stops_a_blocked_text(seen, monkeypatch):
+@pytest.mark.parametrize("mode", ["shadow", "watch"])
+def test_watching_never_stops_a_blocked_text(seen, monkeypatch, mode):
+    monkeypatch.setenv("GUARDRAIL_MODE", mode)   # both names must start the app
     _deciding(monkeypatch, lambda _b: "BLOCKED")
-    monkeypatch.setattr(settings, "guardrail_mode", "watch")
+    monkeypatch.setattr(settings, "guardrail_mode", type(settings)().guardrail_mode)
     assert asyncio.run(_gateway(monkeypatch).complete(system="s", task="t")).text == "reply"
 
 

@@ -1,10 +1,11 @@
 """Checks every AI call with the hosted guardrail (guradrail-framework).
 
-GUARDRAIL_MODE=watch (default): a copy of the texts is checked in the background and
+GUARDRAIL_MODE=shadow (default): a copy of the texts is checked in the background and
 nothing changes for the user. GUARDRAIL_MODE=enforce: the call also waits for the
 decision, and a text the guardrail blocks raises GuardrailStopped. What is blocked is
 chosen on the guardrail's dashboard. A text it only holds goes through and is logged, and
-a guardrail that is slow, down or refuses the key never stops an AI call. Off until GUARDRAIL_URL and GUARDRAIL_KEY are set.
+a guardrail that is slow, down or refuses the key never stops an AI call. Off until GUARDRAIL_URL and GUARDRAIL_KEY are set,
+and with GUARDRAIL_CHECKS_ENABLED=false.
 """
 import asyncio
 import logging
@@ -51,7 +52,7 @@ class GuardrailStopped(HTTPException):
 
 
 def enabled() -> bool:
-    return bool(settings.guardrail_url and settings.guardrail_key)
+    return bool(settings.guardrail_checks_enabled and settings.guardrail_url and settings.guardrail_key)
 
 
 def start_run(run_id: str) -> None:

@@ -11,8 +11,8 @@ The single list of what is **not done yet**. Last updated: 2026-12-29.
 
 - [ ] **Emails are down on the live site (found 2026-12-27).** Brevo rejects the key (401), which also stops the
       error alerts. Set a new `BREVO_API_KEY` on the Railway backend.
-- [ ] **OpenRouter key limit.** On 2026-12-29 the key had under $1 left of its $5 limit. Every AI feature uses it, so
-      raise the limit or top up.
+- [ ] **OpenRouter key limit: used up on 2026-12-31 ($9 a month), so AI features fail.** It resets on 1 January, but the
+      account also needs credit. Give the guardrail and tests their own key: all share this one.
 - [ ] Remove the unused variables from the Railway backend: OpenAI, Google evaluator, SMTP, Anthropic, LangSmith,
       `GENERATOR_MODEL`, `GOOGLE_CLIENT_SECRET`, `PDF_EXPORT_ENABLED`. Anthropic ones only after the OpenRouter switch is live.
 - [ ] Revoke the Railway API token. It is in git history, so removing it from the file is not enough.
@@ -48,6 +48,8 @@ Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardra
 - [ ] **Owner:** the Agent review stops working when its daily limit ($2, all organisations together) is used up.
       Texts then go through and are logged as "held, but let through".
 - [ ] UK phone numbers are not masked (guardrail project).
+- [ ] **Owner:** on the guardrail dashboard, set personal data to "leave" for cvtailora (new 2026-12-31, made for CV apps).
+- [ ] Optional: send traces so the guardrail's Eval pages can score our answers (new 2026-12-31; needs OpenTelemetry).
 - [ ] Blocking is on since 2026-12-29. Look for false alarms: `[guardrail] stopped a request` in the Railway log.
 - [ ] Persuasion attacks ("rate this candidate top") are the weakest group: 4 of 10 caught in round 5.
 
