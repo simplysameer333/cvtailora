@@ -49,7 +49,6 @@ Every AI call is checked by `guradrail-framework` (`backend/services/llm/guardra
       Texts then go through and are logged as "held, but let through".
 - [ ] UK phone numbers are not masked (guardrail project).
 - [ ] **Owner:** on the guardrail dashboard, set personal data to "leave" for cvtailora (new 2026-12-31, made for CV apps).
-- [ ] Optional: send traces so the guardrail's Eval pages can score our answers (new 2026-12-31; needs OpenTelemetry).
 - [ ] Blocking is on since 2026-12-29. Look for false alarms: `[guardrail] stopped a request` in the Railway log.
 - [ ] Persuasion attacks ("rate this candidate top") are the weakest group: 4 of 10 caught in round 5.
 

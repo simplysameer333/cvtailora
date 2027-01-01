@@ -25,6 +25,7 @@ from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
+from services.tracing import traced
 from services.engagement_context import (
     build_engagement_context,
     context_to_prompt_block,
@@ -71,6 +72,7 @@ Return ONLY valid JSON — no preamble, no markdown fences:
 }"""
 
 
+@traced("Write a cover letter")
 async def generate_cover_letter(
     resume_text: str,
     job_description: str,

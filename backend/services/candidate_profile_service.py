@@ -13,6 +13,7 @@ from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
+from services.tracing import traced
 
 logger = logging.getLogger("cvtailora")
 
@@ -45,6 +46,7 @@ Return ONLY valid JSON — no markdown, no explanation:
 }"""
 
 
+@traced("Build the candidate profile")
 async def build_candidate_profile(resume_text: str, user_profile: dict | None = None) -> dict:
     """Distil a resume into a concise candidate profile. Returns {} on failure."""
     if not settings.openrouter_api_key or not (resume_text or "").strip():

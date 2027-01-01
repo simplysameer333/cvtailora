@@ -42,6 +42,7 @@ from services.llm.guardrail import GuardrailStopped
 from services.pipeline import telemetry
 from services.graph.cv_build_graph import run_cv_build_graph
 from services import generation_jobs as gen_jobs
+from services import tracing
 from services.usage_service import increment_usage
 from services.graph.validators import UNVERIFIED
 from services.agent_memory import record_generation_outcome
@@ -261,6 +262,7 @@ def is_recoverable_failure(exc: Exception) -> bool:
     return True
 
 
+@tracing.traced("Build a CV")
 async def run_full_generation(session_id: str, extra_instr: str, user: dict | None, input_hash: str) -> None:
     """Background wrapper: run the pipeline; auto-retry recoverable failures
     from the last checkpoint; mark the job complete/failed."""
@@ -326,6 +328,7 @@ async def run_full_generation(session_id: str, extra_instr: str, user: dict | No
                 )
                 return
 
+            tracing.fail(exc)
             await gen_jobs.fail(
                 db, session_id,
                 str(detail) if isinstance(exc, HTTPException)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 from services.llm.gateway import gateway
+from services.tracing import traced
 from .base import BaseAgent
 from ..prompts.anthropic import section_messages
 from ..utils import parse_json_response
@@ -16,6 +17,7 @@ class GeneratorAgent(BaseAgent):
 
     name = "generator"
 
+    @traced("Write one section")
     async def run_section(
         self,
         resume_text: str,

@@ -14,6 +14,7 @@ from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
+from services.tracing import traced
 from services.engagement_context import (
     build_engagement_context,
     context_to_prompt_block,
@@ -86,6 +87,7 @@ def _enforce_distribution(questions: list[dict], mix: list[tuple[str, int]]) -> 
     return ordered
 
 
+@traced("Prepare interview questions")
 async def generate_interview_prep(
     resume_text: str,
     job_description: str,

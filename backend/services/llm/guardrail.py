@@ -18,6 +18,7 @@ import httpx
 from fastapi import HTTPException
 
 from config import settings
+from services import tracing
 
 logger = logging.getLogger("cvtailora.guardrail")
 
@@ -56,11 +57,12 @@ def enabled() -> bool:
 
 
 def start_run(run_id: str) -> None:
-    _run.set((run_id, {}))
+    _run.set((tracing.trace_id() or run_id, {}))
 
 
 def current_run() -> tuple[str, dict]:
-    return _run.get() or (uuid.uuid4().hex, {})
+    """Checks and steps of one request share an id, so the dashboard shows them together."""
+    return _run.get() or (tracing.trace_id() or uuid.uuid4().hex, {})
 
 
 def check_prompt(run: tuple[str, dict], parts: list[str]) -> list[asyncio.Task]:

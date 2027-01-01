@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     guardrail_mode: Literal["shadow", "watch", "enforce"] = "shadow"
     # false: nothing is checked, whatever else is set. The dashboard has the same switch for each project.
     guardrail_checks_enabled: bool = True
+    # true: the steps of each AI run are sent too, without texts (services/tracing.py). "Evals" must also be on for the project on the dashboard.
+    guardrail_evals_enabled: bool = False
 
     # Max LLM sub-agents running concurrently in one graph run. The fan-out
     # (per-section generators, per-category checkers) issues many BLOCKING LLM

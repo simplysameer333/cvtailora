@@ -143,7 +143,7 @@ def test_one_account_cannot_drain_the_shared_search_quota(client, db, make_user,
 
 
 def test_run_burst_and_mass_signup_are_bounded(client, db, make_user, monkeypatch):
-    monkeypatch.setattr("routers.graph_runs._launch", lambda coro, _u: coro.close())
+    monkeypatch.setattr("routers.graph_runs._launch", lambda _name, coro, _u: coro.close())
 
     async def no_seed(*_a):
         pass

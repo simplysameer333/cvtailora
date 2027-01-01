@@ -7,6 +7,7 @@ import re
 from config import settings
 from services.llm.gateway import gateway
 from services.prompt_store import get_override
+from services.tracing import traced
 
 logger = logging.getLogger("cvtailora.cv_score")
 
@@ -462,6 +463,7 @@ _PAID_CALIBRATION = (
 )
 
 
+@traced("Score the whole CV")
 async def check_resume(resume_text: str, conservative: bool = True) -> dict:
     """Analyse CV text and return structured quality check results.
 
@@ -585,6 +587,7 @@ EXTRACTION RULES — follow precisely:
 """
 
 
+@traced("Read the CV for the preview")
 async def extract_resume_for_preview(resume_text: str) -> dict:
     """Faithfully extract a full structured resume from raw text via a focused LLM call.
 

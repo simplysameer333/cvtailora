@@ -12,6 +12,7 @@ Skill count is driven by the user's subscription tier:
 from __future__ import annotations
 
 from services.llm.gateway import gateway
+from services.tracing import traced
 from .base import BaseAgent
 from ..prompts.anthropic import job_analyzer_messages
 from ..utils import parse_json_response
@@ -31,6 +32,7 @@ class JobAnalyzerAgent(BaseAgent):
 
     name = "job_analyzer"
 
+    @traced("Find the skills the job asks for")
     async def run(
         self,
         resume_text: str,

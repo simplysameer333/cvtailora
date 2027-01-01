@@ -30,6 +30,7 @@ from services.graph import store
 from services.graph.cv_build_graph import run_cv_build_graph
 from services.graph.cv_score_graph import run_cv_score_graph
 from services.graph.state import GraphRun
+from services.tracing import step
 from services.usage_service import increment_usage
 
 logger = logging.getLogger("cvtailora.graph")
@@ -58,12 +59,13 @@ async def _seed_run(run_id: str, kind: str, user: Optional[dict]) -> None:
     await store.save(run, get_db())
 
 
-def _launch(coro, user: Optional[dict]) -> None:
+def _launch(name: str, coro, user: Optional[dict]) -> None:
     """Fire-and-forget the graph run; failures are recorded on the run doc by the
     graph service itself, so we only need to log an unexpected launch error."""
     async def _wrap():
         try:
-            run = await coro
+            with step(name):
+                run = await coro
             if user:
                 await increment_usage(get_db(), str(user["_id"]), run.totals.llm_calls, run.totals.usd)
         except Exception as exc:  # pragma: no cover - defensive
@@ -77,7 +79,7 @@ async def start_cv_score(body: CvScoreBody, user: Optional[dict] = Depends(get_o
         raise HTTPException(status_code=400, detail="resume_text is required")
     run_id = uuid.uuid4().hex
     await _seed_run(run_id, "cv_score", user)
-    _launch(run_cv_score_graph(
+    _launch("Score a CV", run_cv_score_graph(
         body.resume_text, body.job_description, tier=(user or {}).get("tier", "free"),
         run_id=run_id, user_id=str(user["_id"]) if user else None, persist=True, db=get_db(),
     ), user)
@@ -90,7 +92,7 @@ async def start_cv_build(body: CvBuildBody, user: Optional[dict] = Depends(get_o
         raise HTTPException(status_code=400, detail="resume_text is required")
     run_id = uuid.uuid4().hex
     await _seed_run(run_id, "cv_build", user)
-    _launch(run_cv_build_graph(
+    _launch("Build a CV", run_cv_build_graph(
         body.resume_text, body.job_description, tier=(user or {}).get("tier", "free"),
         profile_text=body.profile_text, key_skills=body.key_skills, run_id=run_id,
         user_id=str(user["_id"]) if user else None, persist=True, db=get_db(),

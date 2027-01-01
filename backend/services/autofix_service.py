@@ -24,7 +24,7 @@ import re
 from bson import ObjectId
 
 from database import get_db
-from services import autofix_jobs
+from services import autofix_jobs, tracing
 from services.llm.guardrail import GuardrailStopped
 from services.pipeline import telemetry
 from services import generation_jobs as gen_jobs
@@ -154,15 +154,18 @@ def _rebuild_actions(
     return ua
 
 
+@tracing.traced("Auto-fix a CV")
 async def run_autofix(session_id: str, user: dict | None) -> None:
     """Background task: fill gaps, validate, rescore, persist, complete the job."""
     db = get_db()
     try:
         await _run(db, session_id, user)
     except GuardrailStopped as exc:
+        tracing.fail(exc)
         await autofix_jobs.fail(db, session_id, exc.detail)
     except Exception as exc:
         logger.exception("[autofix] session %s failed: %s", session_id, exc)
+        tracing.fail(exc)
         await autofix_jobs.fail(db, session_id, "Auto-fix failed. Please try again.")
 
 

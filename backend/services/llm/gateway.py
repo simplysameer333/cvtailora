@@ -32,6 +32,7 @@ from typing import Optional
 import httpx
 
 from config import settings
+from services import tracing
 
 from . import guardrail
 from .untrusted import with_data_rule
@@ -122,6 +123,19 @@ def _parse_usage(usage: dict) -> tuple[int, int, int, int]:
     )
     fresh_input = max(prompt - cache_read - cache_write, 0)
     return fresh_input, output, cache_read, cache_write
+
+
+def _facts(data: dict) -> dict:
+    """What a trace says about an answer: the model and the token counts, never the text."""
+    fresh_in, out, cread, cwrite = _parse_usage(data.get("usage") or {})
+    return {
+        "gen_ai.response.model": data.get("model") or "",
+        "gen_ai.usage.input_tokens": fresh_in + cread + cwrite,   # the standard counts cached tokens in
+        "gen_ai.usage.output_tokens": out,
+        "gen_ai.usage.cache_read.input_tokens": cread,
+        "gen_ai.usage.cache_creation.input_tokens": cwrite,
+        "gen_ai.response.finish_reasons": (data.get("choices") or [{}])[0].get("finish_reason") or "",
+    }
 
 
 def _models_for(model: Optional[str]) -> list[str]:
@@ -229,13 +243,17 @@ class LLMGateway:
         # here before both checks are in.
         checks = guardrail.check_prompt(run, [cached_context, task])
         started = time.monotonic()
-        for attempt in range(1, _MAX_TRIES + 1):
-            resp = await self._http().post("/chat/completions", json=payload, headers=headers)
-            if resp.status_code not in _RETRY_STATUS or attempt == _MAX_TRIES:
-                break
-            await asyncio.sleep(attempt)
-        resp.raise_for_status()
-        data = resp.json()
+        with tracing.step("chat", **{"gen_ai.operation.name": "chat", "gen_ai.provider.name": "openrouter",
+                                     "gen_ai.request.model": models[0]}) as span:
+            for attempt in range(1, _MAX_TRIES + 1):
+                resp = await self._http().post("/chat/completions", json=payload, headers=headers)
+                if resp.status_code not in _RETRY_STATUS or attempt == _MAX_TRIES:
+                    break
+                await asyncio.sleep(attempt)
+            span.set_attribute("http.response.status_code", resp.status_code)
+            resp.raise_for_status()
+            data = resp.json()
+            span.set_attributes(_facts(data))
         latency_ms = int((time.monotonic() - started) * 1000)
 
         text = ((data.get("choices") or [{}])[0].get("message") or {}).get("content") or ""

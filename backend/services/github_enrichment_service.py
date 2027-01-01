@@ -18,6 +18,7 @@ from urllib.parse import quote
 from typing import Any
 from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
+from services.tracing import traced
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -99,6 +100,7 @@ async def _fetch_repos(github_username: str) -> list[dict[str, Any]]:
         return []
 
 
+@traced("Pick GitHub projects")
 async def enrich_github_projects(github_username: str, job_description: str) -> list[dict]:
     """Return top-3 JD-relevant project highlights for the given GitHub user.
 

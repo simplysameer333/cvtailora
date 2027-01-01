@@ -13,6 +13,7 @@ from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
 from config import settings
 from services.prompt_store import get_override
+from services.tracing import traced
 
 logger = logging.getLogger("cvtailora")
 
@@ -43,6 +44,7 @@ Return ONLY valid JSON — no markdown, no explanation:
 }"""
 
 
+@traced("Read the job advert")
 async def build_job_profile(job_description: str, target_role: str = "") -> dict:
     """Distil a JD into a role profile. ``target_role`` (a user-supplied role) biases the
     analysis when the JD is ambiguous. Returns {} on failure."""

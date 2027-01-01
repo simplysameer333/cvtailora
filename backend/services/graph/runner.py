@@ -27,10 +27,15 @@ from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable, Optional
 
 from services.llm.guardrail import GuardrailStopped
+from services.tracing import step
 
 from .state import EvalResult, GraphEdge, GraphNode, GraphRun, NodeCost
 
 logger = logging.getLogger("cvtailora.graph")
+
+
+# A section and a category share labels such as "Skills"; this tells them apart in a trace.
+_DOES = {"SectionWorker": "Write", "CategoryWorker": "Score", "SectionGenerator": "Rewrite"}
 
 
 @dataclass
@@ -157,7 +162,8 @@ async def run_graph(
             if on_update:
                 await on_update(run)
             try:
-                out = await spec.run(dep_results)
+                with step(f"{_DOES.get(spec.agent, '')} {spec.label}".strip()):
+                    out = await spec.run(dep_results)
             except Exception as exc:
                 node.status = "failed"
                 node.finished_at = _now_iso()

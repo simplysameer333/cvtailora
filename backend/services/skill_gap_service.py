@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
+from services.tracing import traced
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -42,6 +43,7 @@ Return ONLY valid JSON — no markdown, no explanation:
 }"""
 
 
+@traced("Find skill gaps")
 async def analyze_skill_gaps(resume_text: str, job_description: str) -> dict:
     """Analyze skill gaps between candidate resume and job description."""
     content = (

@@ -22,6 +22,7 @@ from config import settings
 from services.cv_template_seed_data import BUILTIN_TEMPLATES
 from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
+from services.tracing import traced
 
 logger = logging.getLogger("cvtailora.cv_templates")
 
@@ -198,6 +199,7 @@ class TemplateGenerationError(Exception):
     """Raised when generation fails or the output fails the eval gate."""
 
 
+@traced("Design a CV template")
 async def generate_template(prompt: str, base_html: str | None = None) -> dict:
     """One dedicated LLM call: author a single template artifact.
     Returns {html, docx_config, suggested_metadata}; raises TemplateGenerationError

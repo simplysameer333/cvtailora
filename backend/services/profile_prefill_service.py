@@ -21,6 +21,7 @@ import re
 from config import settings
 from services.llm.gateway import gateway
 from services.pipeline import telemetry
+from services.tracing import traced
 
 logger = logging.getLogger("cvtailora")
 
@@ -73,6 +74,7 @@ def extract_json_object(raw: str) -> dict:
     return parsed if isinstance(parsed, dict) else {}
 
 
+@traced("Read the CV into the profile")
 async def _extract(prompt: str, resume_text: str, text_cap: int,
                    max_tokens: int, agent: str) -> dict:
     """One prefill call: LLM → telemetry → validated JSON dict ({} on failure)."""

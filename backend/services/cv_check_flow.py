@@ -22,6 +22,7 @@ from datetime import datetime
 
 from database import get_db
 from services import generation_jobs as jobs
+from services import tracing
 from services.audit import log_audit
 from services.email_service import send_error_alert
 from services.graph.cv_score_graph import run_cv_score_graph
@@ -45,6 +46,7 @@ def job_key(text_hash: str) -> str:
     return f"cvcheck:{text_hash}"
 
 
+@tracing.traced("Score a CV")
 async def run_cv_check_job(text_hash: str, raw_text: str, file_ext: str, user: dict | None) -> None:
     """Background wrapper: run the analysis; retry recoverable failures from
     the checkpoint; mark the job complete/failed."""
@@ -56,6 +58,7 @@ async def run_cv_check_job(text_hash: str, raw_text: str, file_ext: str, user: d
             await _cv_check_body(db, key, text_hash, raw_text, file_ext, user)
             return
         except GuardrailStopped as exc:   # the same CV would be stopped again
+            tracing.fail(exc)
             await jobs.fail(db, key, exc.detail)
             return
         except Exception as exc:
@@ -68,6 +71,7 @@ async def run_cv_check_job(text_hash: str, raw_text: str, file_ext: str, user: d
                 await asyncio.sleep(5 * attempt)
                 continue
             logger.exception("[cv-check-job] %s failed permanently: %s", key, exc)
+            tracing.fail(exc)
             await jobs.fail(db, key, "CV analysis failed. Please try again.")
             asyncio.create_task(send_error_alert(
                 "JOB", f"/api/resume/check hash={text_hash[:8]}", exc, traceback.format_exc(),

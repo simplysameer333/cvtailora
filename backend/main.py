@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 import traceback
@@ -27,7 +28,7 @@ from routers.applications import router as applications_router
 from routers.salary import router as salary_router
 from routers.graph_runs import router as graph_runs_router
 from services.alert_scheduler import start_scheduler, stop_scheduler
-from services import tier_config_service
+from services import tier_config_service, tracing
 
 logger = logging.getLogger("cvtailora")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -36,6 +37,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     check_production_safety()
+    tracing.start()
     await connect_db()
 
     from database import get_db
@@ -55,6 +57,7 @@ async def lifespan(app: FastAPI):
     start_recovery()
     yield
     stop_scheduler()
+    await asyncio.to_thread(tracing.stop)
     await disconnect_db()
 
 
@@ -115,7 +118,6 @@ async def unhandled_error_handler(request: Request, exc: Exception):
         tb,
     )
     # Fire-and-forget alert email — never blocks the error response
-    import asyncio
     from services.email_service import send_error_alert
     # The route pattern, not the URL: ids in the path would defeat the alert cooldown.
     route = getattr(request.scope.get("route"), "path", request.url.path)

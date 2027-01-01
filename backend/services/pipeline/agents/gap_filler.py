@@ -23,6 +23,7 @@ import json
 import logging
 
 from services.llm.gateway import gateway
+from services.tracing import traced
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -79,6 +80,7 @@ class GapFillerAgent:
 
     name = "gap_filler"
 
+    @traced("Find missing facts in the user's data")
     async def run(
         self,
         resume_json: dict,

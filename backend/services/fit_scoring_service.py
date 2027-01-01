@@ -20,6 +20,7 @@ from __future__ import annotations
 import logging
 from services.llm.gateway import gateway
 from services.pipeline.utils import parse_json_response
+from services.tracing import traced
 from config import settings
 
 logger = logging.getLogger("cvtailora")
@@ -94,6 +95,7 @@ def _verdict(score: int) -> str:
     return "Weak Fit"
 
 
+@traced("Score the fit with a job")
 async def score_fit(
     resume_text: str,
     job_description: str,
